@@ -7,7 +7,7 @@
     <meta name="description"
         content="EinkChess - Chess web app specially optimized for Kindle, Kobo, Boox E-ink screens.">
     <title>Kindle Chess</title>
-    <link rel="stylesheet" href="css/einkchess.css?v=65">
+    <link rel="stylesheet" href="css/einkchess.css?v=66">
     <link rel="stylesheet" href="css/games.css?v=1">
     <link rel="canonical" href="https://einkchess.fun/">
     <link rel="alternate" type="text/markdown" href="md/index.md"
@@ -65,19 +65,19 @@
                     data-i18n="home.puzzle_card_btn">Start Puzzles</button>
             </div>
 
-            <!-- Mode 3: Settings & Traffic -->
+            <!-- Mode 3: Settings -->
             <div class="home-card">
                 <div class="card-header">
-                    <div class="card-title" data-i18n="home.settings_card_title">Settings &amp; Traffic</div>
+                    <div class="card-title" data-i18n="home.settings_card_title">Settings</div>
                     <div class="card-header-right">
-                        <span class="card-tag" data-i18n="home.settings_card_tag">Options &amp; Stats</span>
+                        <span class="card-tag" data-i18n="home.settings_card_tag">Options</span>
                     </div>
                 </div>
                 <div class="card-desc" data-i18n="home.settings_card_desc">
-                    Configure piece styles, move undo settings, and view real-time traffic &amp; usage statistics of EinkChess.
+                    Configure piece styles, move hints, instant move review, and Undo button availability for bot matches.
                 </div>
-                <button class="btn card-btn" onclick="window.location.href='stats.html'"
-                    data-i18n="home.settings_card_btn">Settings &amp; Traffic</button>
+                <button class="btn card-btn" onclick="window.location.href='settings.html'"
+                    data-i18n="home.settings_card_btn">Settings</button>
             </div>
 
             <!-- Mode 4: More Games (Xiangqi, Caro, Go, Tic-tac-toe, Sudoku, Minesweeper) -->
@@ -132,6 +132,15 @@
                             (Second)</div>
                     </div>
 
+                    <div style="font-weight: bold; margin-top: 14px; margin-bottom: 6px; font-size: 15px;"
+                        data-i18n="home.setup_engine_label">3. Chọn Phiên Bản Bot:</div>
+                    <div class="btn-group" id="home-engine-group">
+                        <div class="btn-group-item" id="engine-opt-v1" onclick="selectHomeEngine('v1')"
+                            data-i18n="home.btn_play_bot_v1">Bot v1</div>
+                        <div class="btn-group-item active" id="engine-opt-v2" onclick="selectHomeEngine('v2')"
+                            data-i18n="home.btn_play_bot_v2">Bot v2</div>
+                    </div>
+
                     <div id="home-setup-analysis-container" style="display: none; margin-top: 14px; border-top: 1px dashed #888; padding-top: 10px;">
                         <button class="btn btn-block" onclick="location.href='analysis.html'"
                             style="margin: 0; padding: 10px 8px; font-size: 14px; font-weight: bold; border: 2px solid #000; background: #fff;"
@@ -140,17 +149,48 @@
                         </button>
                     </div>
                 </div>
-                <div class="modal-footer" style="display: table; width: 100%;">
-                    <div style="display: table-cell; width: 45%; padding-right: 4px;">
-                        <button class="btn btn-block" onclick="closeHomeSetupModal()"
-                            style="margin: 0; padding: 11px 8px; font-size: 15px;"
-                            data-i18n="game.btn_cancel">Cancel</button>
+                <div class="modal-footer" style="padding-top: 10px;">
+                    <div style="display: table; width: 100%; border-collapse: separate; border-spacing: 4px 0;">
+                        <div style="display: table-cell; width: 40%; padding: 0;">
+                            <button type="button" class="btn btn-block" onclick="closeHomeSetupModal()"
+                                style="width: 100%; min-height: 42px; line-height: 20px; font-size: 14px; font-weight: bold; padding: 10px 4px; background-color: #ffffff; color: #000000; border: 2px solid #000000;"
+                                data-i18n="game.btn_cancel">Hủy</button>
+                        </div>
+                        <div style="display: table-cell; width: 60%; padding: 0;">
+                            <button type="button" class="btn btn-block" onclick="startConfiguredHomeGame()"
+                                style="width: 100%; min-height: 42px; line-height: 20px; font-size: 14px; font-weight: bold; padding: 10px 4px; background-color: #ffffff; color: #000000; border: 2px solid #000000;"
+                                data-i18n="game.btn_start_game">Bắt Đầu</button>
+                        </div>
                     </div>
-                    <div style="display: table-cell; width: 55%; padding-left: 4px;">
-                        <button class="btn btn-primary btn-block" onclick="launchGame()"
-                            style="margin: 0; padding: 11px 8px; font-size: 15px;" data-i18n="home.btn_launch">Start
-                            Game</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3.1. CONTINUE MATCH MODAL (DUAL MODE SELECTOR) -->
+        <div id="home-continue-modal" class="modal-overlay" onclick="if(event.target===this) closeHomeContinueModal()">
+            <div class="modal-box" style="max-width: 440px;">
+                <div class="modal-title" id="home-continue-title" data-i18n="home.continue_modal_title">CHỌN VÁN ĐẤU TIẾP TỤC</div>
+                <div class="modal-body" style="padding-top: 10px; padding-bottom: 6px;">
+                    <div id="home-continue-body" data-i18n="home.continue_modal_body" style="font-size: 13px; line-height: 1.4; margin-bottom: 12px; color: #222;">
+                        Bạn đang có ván đấu chưa hoàn thành ở cả 2 chế độ. Hãy chọn ván bạn muốn tiếp tục:
                     </div>
+                    <div style="margin-bottom: 8px;">
+                        <button class="btn btn-primary btn-block" id="home-continue-v2-btn" onclick="resumeBotV2()"
+                            style="margin: 0; width: 100%; min-height: 44px; padding: 10px 6px; font-size: 14px; font-weight: bold; text-align: center;">
+                            Tiếp tục Bot v2
+                        </button>
+                    </div>
+                    <div style="margin-bottom: 8px;">
+                        <button class="btn btn-block" id="home-continue-v1-btn" onclick="resumeBotV1()"
+                            style="margin: 0; width: 100%; min-height: 44px; padding: 10px 6px; font-size: 14px; font-weight: bold; text-align: center; border: 2px solid #000; background: #fff;">
+                            Tiếp tục Bot v1
+                        </button>
+                    </div>
+                </div>
+                <div class="modal-footer" style="padding-top: 6px;">
+                    <button class="btn btn-block" onclick="closeHomeContinueModal()"
+                        style="width: 100%; padding: 8px; font-size: 13px; background-color: #ffffff; color: #000000; border: 1px solid #000000;"
+                        data-i18n="game.btn_cancel">Cancel</button>
                 </div>
             </div>
         </div>
@@ -202,13 +242,14 @@
     </div>
 
     <!-- SCRIPTS -->
-    <script src="js/chess-storage.js?v=32"></script>
-    <script src="js/chess-i18n.js?v=56"></script>
+    <script src="js/chess-storage.js?v=41"></script>
+    <script src="js/chess-i18n.js?v=71"></script>
     <script src="js/games-i18n.js?v=1"></script>
-    <script src="js/chess-backend.js?v=12"></script>
+    <script src="js/chess-backend.js?v=13"></script>
     <script>
         var selectedLvl = 1;
         var selectedSide = 'w';
+        var selectedEngine = 'v2';
 
         function updateHomeBadges() {
             if (typeof ChessStorage === 'undefined' || typeof ChessI18n === 'undefined') return;
@@ -223,20 +264,25 @@
         }
 
         function updateBotCard() {
-            var savedV2 = (typeof ChessStorage !== 'undefined') ? ChessStorage.getSavedBotGameV2() : null;
-            var hasV2 = savedV2 && savedV2.engine && !savedV2.gameOver;
+            var botStatus = (typeof ChessStorage !== 'undefined' && ChessStorage.getBotSavedStatus) ?
+                ChessStorage.getBotSavedStatus() : { count: 0, v1: { exists: false }, v2: { exists: false }, latest: null };
 
             var tagEl = document.getElementById('bot-card-tag');
             var actionsEl = document.getElementById('bot-card-actions');
             if (!actionsEl) return;
 
             if (tagEl) {
-                if (hasV2) {
+                if (botStatus.count > 0) {
                     tagEl.removeAttribute('data-i18n');
-                    if (typeof ChessI18n !== 'undefined') {
-                        tagEl.innerHTML = ChessI18n.t('home.saved_game_tag', { lvl: savedV2.botLevel || 1 });
+                    if (botStatus.count === 2) {
+                        tagEl.innerHTML = (typeof ChessI18n !== 'undefined') ?
+                            ChessI18n.t('home.saved_game_tag_both') : '2 Saved Games (v1 &amp; v2)';
+                    } else if (botStatus.v2.exists) {
+                        tagEl.innerHTML = (typeof ChessI18n !== 'undefined') ?
+                            ChessI18n.t('home.saved_game_tag_v2', { lvl: botStatus.v2.level }) : ('Saved (Bot v2 - Lvl ' + botStatus.v2.level + ')');
                     } else {
-                        tagEl.innerHTML = 'Saved (Lvl ' + (savedV2.botLevel || 1) + ')';
+                        tagEl.innerHTML = (typeof ChessI18n !== 'undefined') ?
+                            ChessI18n.t('home.saved_game_tag_v1', { lvl: botStatus.v1.level }) : ('Saved (Bot v1 - Lvl ' + botStatus.v1.level + ')');
                     }
                 } else {
                     tagEl.setAttribute('data-i18n', 'home.bot_card_tag');
@@ -248,7 +294,7 @@
                 }
             }
 
-            if (hasV2) {
+            if (botStatus.count > 0) {
                 var resumeText = (typeof ChessI18n !== 'undefined') ? ChessI18n.t('home.bot_card_btn_resume') : 'Continue Match';
                 var newGameText = (typeof ChessI18n !== 'undefined') ? ChessI18n.t('home.bot_card_btn_new') : 'New Game';
                 actionsEl.innerHTML =
@@ -266,8 +312,65 @@
             }
         }
 
-        function resumeSavedGame() {
+        function resumeBotV1() {
+            closeHomeContinueModal();
             location.href = 'play-bot-v2.html';
+        }
+
+        function resumeBotV2() {
+            closeHomeContinueModal();
+            location.href = 'chess.html';
+        }
+
+        function openHomeContinueModal() {
+            var botStatus = (typeof ChessStorage !== 'undefined' && ChessStorage.getBotSavedStatus) ?
+                ChessStorage.getBotSavedStatus() : { v1: { exists: false, level: 1 }, v2: { exists: false, level: 1 }, latest: null };
+
+            var v1Btn = document.getElementById('home-continue-v1-btn');
+            var v2Btn = document.getElementById('home-continue-v2-btn');
+            var recentBadge = (typeof ChessI18n !== 'undefined') ? ChessI18n.t('home.latest_badge') : ' (Recent)';
+
+            if (v1Btn) {
+                var v1Text = (typeof ChessI18n !== 'undefined') ?
+                    ChessI18n.t('home.continue_modal_v1', { lvl: botStatus.v1.level }) : ('Continue Bot v1 (Lvl ' + botStatus.v1.level + ')');
+                if (botStatus.latest === 'v1') v1Text += recentBadge;
+                v1Btn.innerHTML = v1Text;
+            }
+            if (v2Btn) {
+                var v2Text = (typeof ChessI18n !== 'undefined') ?
+                    ChessI18n.t('home.continue_modal_v2', { lvl: botStatus.v2.level }) : ('Continue Bot v2 (Lvl ' + botStatus.v2.level + ')');
+                if (botStatus.latest === 'v2') v2Text += recentBadge;
+                v2Btn.innerHTML = v2Text;
+            }
+
+            var modal = document.getElementById('home-continue-modal');
+            if (modal) {
+                modal.className = 'modal-overlay active';
+                modal.style.display = 'block';
+            }
+        }
+
+        function closeHomeContinueModal() {
+            var modal = document.getElementById('home-continue-modal');
+            if (modal) {
+                modal.className = 'modal-overlay';
+                modal.style.display = 'none';
+            }
+        }
+
+        function resumeSavedGame() {
+            var botStatus = (typeof ChessStorage !== 'undefined' && ChessStorage.getBotSavedStatus) ?
+                ChessStorage.getBotSavedStatus() : { count: 0, v1: { exists: false }, v2: { exists: false } };
+
+            if (botStatus.count >= 2) {
+                openHomeContinueModal();
+            } else if (botStatus.v2.exists) {
+                resumeBotV2();
+            } else if (botStatus.v1.exists) {
+                resumeBotV1();
+            } else {
+                openHomeSetupModal();
+            }
         }
 
         function initHome() {
@@ -277,6 +380,9 @@
                     selectedLvl = ChessStorage.getDefaultBotLevelV2();
                     selectedSide = ChessStorage.getDefaultSide();
                     selectedReview = ChessStorage.getDefaultBotReview();
+                    if (ChessStorage.getDefaultBotVersion) {
+                        selectedEngine = ChessStorage.getDefaultBotVersion();
+                    }
                 }
 
                 if (typeof ChessI18n !== 'undefined') {
@@ -301,6 +407,9 @@
                 selectedLvl = ChessStorage.getDefaultBotLevelV2();
                 selectedSide = ChessStorage.getDefaultSide();
                 selectedReview = ChessStorage.getDefaultBotReview();
+                if (ChessStorage.getDefaultBotVersion) {
+                    selectedEngine = ChessStorage.getDefaultBotVersion();
+                }
             }
 
             var levelGroupEl = document.getElementById('home-level-group-container');
@@ -345,6 +454,7 @@
 
             selectHomeLevel(selectedLvl);
             selectHomeSide(selectedSide);
+            selectHomeEngine(selectedEngine || 'v2');
 
             var modal = document.getElementById('home-setup-modal');
             if (modal) {
@@ -411,8 +521,36 @@
             items[1].className = 'btn-group-item' + (side === 'b' ? ' active' : '');
         }
 
-        function launchGame() {
+        function selectHomeEngine(ver) {
+            selectedEngine = ver;
+            if (typeof ChessStorage !== 'undefined' && ChessStorage.setDefaultBotVersion) {
+                ChessStorage.setDefaultBotVersion(ver);
+            }
+            var itemV1 = document.getElementById('engine-opt-v1');
+            var itemV2 = document.getElementById('engine-opt-v2');
+            if (itemV1) itemV1.className = 'btn-group-item' + (ver === 'v1' ? ' active' : '');
+            if (itemV2) itemV2.className = 'btn-group-item' + (ver === 'v2' ? ' active' : '');
+        }
+
+        function launchBotV1() {
             location.href = 'play-bot-v2.html?new=1&lvl=' + selectedLvl + '&side=' + selectedSide;
+        }
+
+        function launchBotV2() {
+            location.href = 'chess.html?new=1&lvl=' + selectedLvl + '&side=' + selectedSide;
+        }
+
+        function startConfiguredHomeGame() {
+            closeHomeSetupModal();
+            if (selectedEngine === 'v1') {
+                launchBotV1();
+            } else {
+                launchBotV2();
+            }
+        }
+
+        function launchGame() {
+            startConfiguredHomeGame();
         }
 
         // Run safely once

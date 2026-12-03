@@ -48,10 +48,84 @@
 - Trang chủ hiển thị trực quan 3 thẻ chức năng chính + 1 thẻ "Trò chơi khác":
   1. **Chơi với Máy (Bot AI)**: Tomitank / Minimax offline, hiển thị ELO Bot tương ứng.
   2. **Giải Đố Cờ Thế (Puzzles)**: Tải động bài tập chiến thuật thích ứng, hiển thị ELO Puzzle tương ứng.
-  3. **Cài Đặt & Thống Kê (Settings & Traffic)**: Tùy chỉnh giao diện quân cờ, chế độ Undo, và xem báo cáo lưu lượng truy cập thực tế (`stats.html`).
+  3. **Cài Đặt (Settings)**: Tùy chỉnh giao diện quân cờ, chế độ Undo, hiển thị gợi ý và đánh giá nước đi (`settings.html`).
   4. **Trò chơi khác (More Games)**: Lưới nút 3×2 (mỗi nút ≥44px) dẫn tới Cờ Tướng, Cờ Caro, Cờ Vây, Tic-tac-toe, Sudoku, Dò mìn (xem mục 4.4). Thẻ này không co giãn (`flex: none`); `css/games.css` giảm `min-height` 3 thẻ còn lại xuống `17vh` để cả 4 thẻ vừa 1 màn hình không cuộn.
 - **Tỉ lệ phân bổ:** Mỗi khối chế độ chiếm xấp xỉ ~20-25% không gian dọc màn hình (`min-height: 17vh` khi có thẻ Trò chơi khác), tăng kích thước chữ (Title 16-17px, Desc 14px, Button 15px) và touch target (nút bấm chính min 44px) giúp người dùng Kindle dễ nhìn và chạm chính xác tuyệt đối mà không cần cuộn trang.
 - **Chân trang (Footer):** Hiển thị thông tin ghi nhận "Powered by sendwebtokindle.xyz" (`https://sendwebtokindle.xyz`) có hỗ trợ đa ngôn ngữ (`footer.powered_by`).
+
+### 2.6. Chuẩn Giao Diện Zero-Scroll & Kiến Trúc Mô-Đun (`chess.html`)
+- **Định hướng thiết kế:** Đồng bộ 100% ngôn ngữ thiết kế từ `play-bot` / `play-bot-v2.html` vào `chess.html`, đảm bảo vừa khít khung nhìn tuyệt đối không xuất hiện thanh cuộn trên mọi màn hình E-ink (Kindle 6", Paperwhite, Kobo, Oasis...).
+- **Kiến trúc mô-đun hóa độc lập (Modular Architecture):** Để chuẩn bị thay thế hoàn toàn `play-bot.html` và `play-bot-v2.html`, file monolith `chess.html` được tái cấu trúc thành các module tái sử dụng:
+  1. `css/chess-game.css`: Toàn bộ stylesheet giao diện game, review pills, badges và modal overlays.
+  2. `js/tomitank-source.js`: Mã nguồn engine Tomitank 7.0 (~411KB) được tái sử dụng trực tiếp qua `window.TOMITANK_SOURCE`, triệt tiêu 100% mã trùng lặp trong HTML.
+  3. `js/chess-book.js`: Thư viện khai cuộc `BOOK_MAP` (~1,084 biến thể) và thuật toán tra cứu nước đi sách `openingBookMove()`.
+  4. `js/chess-persona.js`: Danh sách 10 Bot Persona và từ điển đối thoại song ngữ `CHAT_TEXT_VI` / `CHAT_TEXT_EN` qua `randChat()`.
+  5. `js/chess-review.js`: Thuật toán phân loại nước đi `classifyMove()` (Brilliant, Great, Best, Inaccuracy, Mistake, Blunder) và Static Exchange Evaluation (`seeFull`).
+  6. `js/chess-coach.js`: Lớp phủ SVG vẽ mũi tên trực quan hướng dẫn nước đi (`drawCoachArrow()`, `clearCoachArrows()`).
+  7. `js/chess-backend.js`: Tích hợp telemetry ping (`play_bot`, `/chess.html`) theo dõi DAU/MAU tương tự `play-bot-v2.html`.
+  8. `chess.html`: Controller mỏng điều phối DOM và vòng đời trò chơi.
+- **Cấu trúc phân bổ 4 tầng dọc:**
+  1. **Header Bar:** Thu nhỏ thành 1 dòng (Logo EinkChess, nút xem PGN Overlay, nút Menu trở về `index.html`).
+  2. **Thanh Trạng Thái Tích Hợp (Status Bar 3 Cột):** Gộp hiển thị toàn bộ quân cờ đã bị ăn của hai bên (quân Trắng bị ăn ở `#status-cap-white` bên trái, quân Đen bị ăn ở `#status-cap-black` bên phải, sắp xếp đầy đủ theo thứ tự giá trị quân Hậu -> Xe -> Tượng -> Mã -> Tốt) và thông báo lượt đi / phản hồi phân tích nước đi ở chính giữa. Khi bật Move Review, thanh trạng thái chuyển sang chế độ hiển thị đánh giá kèm giải thích chiến thuật (hỗ trợ cả khai cuộc qua Opening Book và các giai đoạn sau của ván cờ), đồng thời luôn bảo lưu 2 cột quân cờ bị ăn ở hai bên mà không làm đè hay giấu các biểu tượng quân bị ăn. Giữ nguyên trên màn hình cho đến khi người chơi chạm chọn quân tiếp theo.
+  3. **Bàn Cờ Auto-Scaling & Viền 4 Phía Sắc Nét:** Tự động tính toán kích thước số nguyên pixel chia hết cho 8 dựa trên chiều cao và chiều rộng còn lại của viewport (trừ đi 12px padding hai bên và 4px viền 2px mỗi bên), sử dụng `box-sizing: content-box` để 64 ô cờ nằm vừa khít 8x8 không bị rớt dòng hay tràn màn hình bên phải, căn thẳng hàng tuyệt đối với thanh trạng thái và thanh điều khiển, hiển thị trọn vẹn viền đen 2px sắc nét trên cả 4 cạnh.
+  4. **Thanh Điều Khiển Dưới Bàn Cờ (Action Controls - Chuẩn Play-Bot-v2 5 Nút):** 
+     - 5 nút cân đối 20% mỗi nút: `Xin thua` (Resign), `Lật bàn` (Flip), nút thông tin trận đấu ở giữa `#bot-meta` (`Cấp X · ELO`, `.puzzle-meta-box`), `Refresh` (Xử lý lưu ảnh ghosting), `Ván mới` (New Game).
+     - Chiều cao tối ưu 42px, viền đơn sắc 2px solid, nút Ván mới nổi bật nền đen `btn-primary`, nút bot-meta nền xám `#f0f0f0`.
+- **Modal Thông Tin Trận Đấu (Match Information Modal `#bot-info-modal` - tương tự Play-Bot-v2):**
+  - Mở ra khi người chơi nhấn vào nút `#bot-meta` ở giữa thanh điều khiển Footer.
+  - Hiển thị Bảng Matchup (Người chơi ELO + Bên cầm quân vs Tên Bot, Cấp độ & ELO tương ứng), Thẻ dự tính điểm ELO cược FIDE (Thắng / Hòa / Thua tính động theo chênh lệch trình độ), và Đặc tính Bot (mô tả phong cách, thời gian nghĩ và tỷ lệ blunder theo từng cấp độ), kèm nút "Đóng" không làm gián đoạn ván cờ.
+- **Modal Cấu Hình Ván Đấu (Match Setup Modal `#setup-modal`):**
+  - Gộp toàn bộ tùy chọn chọn Cấp độ (10 cấp từ Cấp 1 đến Cấp 10 kèm nhãn ELO tương ứng), Chọn bên cầm quân (Trắng đi trước, Đen đi sau, Ngẫu nhiên), và Tùy chọn Bot Xin Thua (Tắt - Đấu tới cùng / Bật - Chỉ tàn cuộc) vào Modal Popup `#setup-modal`. Mặc định bên cầm quân là Ngẫu nhiên (Random), Bot Xin Thua mặc định là Tắt (Off).
+  - Footer của modal bố trí nút "Đóng" ở bên trái và nút "Bắt Đầu" ở bên phải với viền đen (`border: 2px solid #000000`) thay vì nền đen để tối ưu hiển thị E-ink. Sau khi người chơi bấm "Bắt Đầu", hệ thống lưu cấp độ, lưu tùy chọn Bot Xin Thua vào `ChessStorage`, cập nhật nhãn nút `#bot-meta` ở giữa thanh Footer và khởi tạo ván cờ với màu quân đã chọn (nếu chọn Đen, AI cầm Trắng và tự động đi trước).
+- **Modal Kết Thúc Trận Đấu & Xác Nhận Đầu Hàng (Game Over & Confirm Resign Modals - Chuẩn Play-Bot-v2):**
+  - **Modal Xác Nhận Đầu Hàng (`#resign-modal`):** Khi người chơi nhấn nút "Xin thua / Đầu hàng", popup xác nhận hiện ra tránh bấm nhầm trên màn hình cảm ứng E-ink với 2 nút "Hủy" và "Đồng ý đầu hàng".
+  - **Cơ Chế Bot Tự Động Xin Thua (Bot Resignation):**
+    - **Mặc định TẮT (OFF):** Bot sẽ không bao giờ xin thua, kiên trì chiến đấu đến khi bị chiếu hết hoặc hòa cờ.
+    - **Khi BẬT (ON):** Giảm tối đa độ nhạy, chỉ cho phép Bot xin thua khi thỏa mãn ĐỒNG THỜI các điều kiện:
+      1. Số nước đi tối thiểu từ sau nước thứ 25 (`gMoveNum >= 25`).
+      2. Thế cờ đã bước vào Tàn cuộc (`computeMainPhase(gB) <= 0.35`).
+      3. Bot đã mất hoàn toàn quân Hậu (không còn Hậu trên bàn cờ).
+      4. Điểm đánh giá thua nặng liên tục: Cấp 7+ thua sâu <= `-1200` cp trong `6` lượt liên tiếp; Cấp 1–6 thua sâu <= `-1500` cp trong `8` lượt liên tiếp.
+  - **Modal Kết Thúc Ván Đấu (`#gameover-modal`):** Khi trận đấu kết thúc (Chiếu hết, Đầu hàng, Hòa cờ do Stalemate / Luật 50 nước / Lặp 3 lần / Không đủ quân), hiển thị popup Game Over chuẩn với:
+    - Tiêu đề kết quả rõ ràng (Chiếu hết thắng/thua, Đầu hàng, Hòa cờ).
+    - Thẻ cập nhật điểm ELO trực quan (`oldElo (±delta) → newElo`).
+    - 3 nút điều hướng: `[Trang chủ]` (`index.html`), `[Phân tích ván đấu]` (`goToAnalysis()`) dẫn sang `analysis.html`, và `[Ván mới]` (`openSetupModal()`).
+  - Tự động lưu toàn bộ dữ liệu ván đấu vào `ChessStorage.saveAnalysisGame()` ngay khi trận đấu kết thúc.
+  - Thay thế hoàn toàn chế độ xem lại tại chỗ (In-page review mode) cũ, tập trung hóa trải nghiệm phân tích toàn diện, xem lại nước đi, huy hiệu và mũi tên chiến thuật sang `analysis.html`.
+  - Tự động lưu toàn bộ trạng thái ván cờ (`gRank`, `gPC`, `gFlip`, `gB`, `gTurn`, `gEP`, `gCasB`, `gHalf`, `gFull`, `gHist`, `gUciHist`, `gLast`, `gCapturedBlack`, `gCapturedWhite`) vào `localStorage` (`einkchess_monolith_saved_game`) sau mỗi nước đi hợp lệ.
+  - Khi người dùng tải lại trang (F5/Refresh) hoặc mở lại trình duyệt, hệ thống tự động khôi phục đúng trạng thái bàn cờ, highlight nước đi cuối và tự kích hoạt Bot tính toán nếu đến lượt đi của Bot.
+  - Tự động dọn dẹp bộ nhớ lưu trữ khi ván cờ kết thúc (Chiếu hết, Stalemate, Hòa luật 50 nước, Lặp lại 3 lần, Hết quân chiếu hết, hoặc khi một bên Đầu hàng / bấm Ván mới).
+- **Đồng Bộ & Áp Dụng Toàn Diện Cấu Hình Từ Trang Settings (Settings Configurations Support tương tự Play-Bot-v2):**
+  - **Piece Theme (Kiểu quân cờ):** Hỗ trợ 3 theme thông qua `ChessStorage.getPieceTheme()`: Chess.com (PNG `ejgfv`), Lichess (SVG `cburnett`), và Unicode (`unicode`) hiển thị trên 64 ô bàn cờ, modal phong cấp và thanh quân bị bắt. Kích thước quân cờ Unicode được chuẩn hoá đồng bộ trên cả `play-bot-v2.html` và `chess.html` với tỉ lệ chuẩn `Math.floor(sqSize * 0.75)` (đảm bảo hiển thị to, rõ, cân đối không bị thu nhỏ).
+  - **Show Move Hints (Gợi ý nước đi):** Bật/tắt các chấm tròn gợi ý nước đi hợp lệ (`.dot-marker`, `.ring-marker`) theo `ChessStorage.getShowHints()`.
+  - **Allow Undo (Cho phép đi lại):** Hiển thị/ẩn nút `[Đi lại]` trên thanh Footer theo `ChessStorage.getAllowUndo()`. Khi kích hoạt, hoàn tác 2 nước đi (nước Bot và nước người chơi) qua cơ chế replay stack sạch sẽ.
+  - **Auto Refresh on Modal Close (Tự động làm mới khi đóng popup):** Tự động gọi `handleRefresh(120)` xóa bóng mờ E-ink khi đóng các popup Modal (Cấu hình ván đấu, Thông tin trận đấu, Thống kê, PGN) theo `ChessStorage.getAutoRefreshModal()`.
+  - **Bot Resignation (Bot Xin Thua):** Cho phép bật/tắt quyền đầu hàng của Bot qua `ChessStorage.getBotCanResign()` / `setBotCanResign()` (key `einkchess_bot_can_resign`, mặc định `false` / TẮT).
+  - **Time Control Mode (Thể thức Thời gian Chơi với Bot):** Hỗ trợ 3 thể thức nhịp độ qua `ChessStorage.getTimeControlMode()` / `setTimeControlMode()` (key `einkchess_time_control_mode`, mặc định `'rapid'`):
+    1. **Cờ nhanh 15' (Rapid 15m) [Mặc định]:** Khai cuộc (trong sách 8 ply) đi nhanh **2.5s – 4.5s / nước**. Trung cuộc: nước phản xạ/ăn lại quân 8–12s, nước bình thường 12–16s, nước phức tạp/giằng co 16–22s (trung bình 10–20s/nước).
+    2. **Cờ chớp (Blitz):** Khai cuộc (trong sách 8 ply) đi nhanh **1.2s – 2.0s / nước**. Trung cuộc: sử dụng thời gian gốc của engine `cfg.t`. Ở các cấp thấp (Cấp 1–5), áp dụng sàn tối thiểu 1.5s–2.5s để tránh phản xạ 200ms giật cục gây cuốn nhịp. Ở các cấp cao (Cấp 6–10), `cfg.t` làm giá trị tối thiểu cộng thêm Jitter $[+0\%, +25\%]$.
+    3. **Cờ tự do (Untimed / Casual):** Khai cuộc (trong sách 8 ply) đi thong thả **6s – 10s / nước**. Trung cuộc: nước phản xạ 25–35s, nước bình thường 35–45s, nước phức tạp 45–60s (trung bình 30–60s/nước).
+    - **Cơ chế Phản ứng Nước lạ (Off-book Hesitation):** Khi người chơi đi nước lệch khỏi 1.084 vị trí của sách khai cuộc (`BOOK_MAP`), Bot lập tức tự động rời sách (`isBook = false`), kích hoạt Worker Search và khựng lại suy nghĩ theo nhịp độ trung cuộc (12s–16s ở Rapid) để dò bẫy và tìm cách trừng phạt.
+    - **Tối ưu E-ink:** Hoàn toàn không hiển thị đồng hồ đếm ngược trên bàn cờ để tránh nhấp nháy màn hình và hao pin Kindle. Màn hình tĩnh tuyệt đối trong lúc Bot suy nghĩ, toàn bộ thời gian chờ sau search là `setTimeout` nhàn rỗi (0% hao thêm pin).
+  - **Default Bot Level & Side:** Tự động áp dụng cấp độ và bên cầm quân mặc định từ `ChessStorage` khi mở Setup Modal.
+- **Hỗ Trợ Song Ngữ Toàn Diện (Multi-language i18n Support tương tự Play-Bot-v2):**
+  - Tích hợp `js/chess-i18n.js` với 2 ngôn ngữ: Tiếng Việt (`vi`) và Tiếng Anh (`en`).
+  - Nút chuyển đổi ngôn ngữ (`#btn-lang-toggle`) trên Header cho phép đổi nhanh `EN` / `VI` không cần tải lại trang.
+  - Tự động dịch toàn bộ giao diện: Header, Menu, thanh điều khiển Footer (`Undo`, `Resign`, `Flip`, `Refresh`, `New Game`), Modal Cấu hình ván đấu, Modal Thông tin trận đấu, Modal Thống kê, Modal PGN (`#detail-overlay`), Khung phong cấp (`#promo-bg`), và trạng thái lượt đi / chiếu / hòa cờ / kết thúc ván cờ.
+  - Đồng bộ đầy đủ các key i18n trong `js/chess-i18n.js`: `game.promo_title` (tiêu đề phong cấp), `game.draw_title` & `game.draw_agreed_msg` (thông báo hòa cờ), `game.btn_accept_draw` (nút Đồng ý hòa cờ), `game.no_moves_yet` / `game.no_logs_yet` (trạng thái rỗng bảng PGN/Log), `stats.total_device_views_all_time` (bảng thống kê hệ thống), và tự động gọi `ChessI18n.applyTranslations()` khi kích hoạt các overlay/modal (`bot-info-modal`, `promo-bg`, `detail-overlay`, `gameover-modal`).
+  - **Hỗ trợ song ngữ cho hệ thống câu thoại Bot (Bot Chat Banter i18n):** Tích hợp song song 2 từ điển câu thoại (`CHAT_TEXT_VI` và `CHAT_TEXT_EN`) gồm 34 danh mục cảm xúc, nhận xét khai cuộc, tàn cuộc, chiếu tướng, phản ứng blunder/brilliant và câu giục đi cờ tự động thích ứng theo ngôn ngữ được chọn qua `randChat()`.
+- **Lựa Chọn Phiên Bản Bot & Tiếp Tục Ván Đấu Đa Chế Độ Từ Trang Chủ (Multi-mode Bot Launcher & Dual Continue Match):**
+  - Modal chọn cấu hình ván cờ trên `index.html` (`#home-setup-modal`) cung cấp các tùy chọn:
+    - **1. Cấp độ AI:** 10 cấp độ từ Cấp 1 đến Cấp 10.
+    - **2. Bên cầm quân:** Trắng (đi trước) hoặc Đen (đi sau).
+    - **3. Phiên bản Bot:** Nút chọn chuyển đổi giữa **`Bot v1`** (`play-bot-v2.html`) và **`Bot v2`** (`chess.html`) theo dạng segmented selector (mặc định là Bot v2).
+    - **Footer Modal:** Bố trí nút "Hủy" ở bên trái và nút **"Bắt Đầu"** ở bên phải (viền đen `border: 2px solid #000000`) để khởi động ván mới theo đúng phiên bản Bot và cấu hình đã chọn.
+  - Trang `chess.html` hỗ trợ nhận các tham số URL (`?new=1&lvl=...&side=...`) để tự động khởi tạo đúng cấp độ AI và bên cầm quân theo yêu cầu.
+  - **Cơ chế Tiếp tục ván đấu đa phiên bản (Dual-mode Continue Match):**
+    - `ChessStorage.getBotSavedStatus()` tự động kiểm tra trạng thái ván dở ở cả Bot v1 (`play-bot-v2.html`) và Bot v2 (`chess.html`) kèm theo `savedAt` timestamp.
+    - Nếu chỉ có ván dở ở v1: Thẻ Bot hiển thị tag `Đang có ván dở (Bot v1 - Cấp X)`, bấm Tiếp tục chuyển trực tiếp tới `play-bot-v2.html`.
+    - Nếu chỉ có ván dở ở v2: Thẻ Bot hiển thị tag `Đang có ván dở (Bot v2 - Cấp X)`, bấm Tiếp tục chuyển trực tiếp tới `chess.html`.
+    - Nếu có ván dở ở CẢ 2 chế độ: Thẻ Bot hiển thị tag `Có 2 ván dở (v1 & v2)`, bấm Tiếp tục mở modal popup E-ink `#home-continue-modal` cho phép người chơi chọn ván muốn tiếp tục (có gắn nhãn `(Mới nhất)` cho ván được chơi gần nhất).
 
 ---
 
@@ -80,6 +154,18 @@
 - Trình duyệt trên các thiết bị E-ink (đặc biệt là Kindle) thường cache file tĩnh (CSS, JS) rất mạnh và người dùng cực kỳ khó thao tác xóa cache thủ công.
 - **Ràng buộc:** Bắt buộc phải gắn thêm tham số phiên bản (version query parameter, ví dụ `?v=1.0.1` hoặc timestamp `?v=20240815`) vào tất cả các thẻ `<script src="...">` và `<link rel="stylesheet" href="...">`.
 - Mỗi khi chỉnh sửa bất kỳ file CSS hay JS nào, **phải cập nhật lại mã version này** trong các file HTML tương ứng để đảm bảo thiết bị tải phiên bản mới nhất.
+
+### 3.4. Tự động Khử Lưu Ảnh khi Đóng Popup (Auto Refresh on Popup Close)
+- Màn hình E-ink có đặc tính lưu ảnh (ghosting) vật lý rõ rệt sau khi hiển thị các lớp phủ (`modal-overlay` bán trong suốt) và các hộp thoại popup.
+- **Cơ chế tùy chọn (Settings):** Tính năng này được quản lý qua tùy chọn trong trang Cài đặt (`settings.html`), lưu trữ trong `localStorage` (`einkchess_auto_refresh_modal`), **mặc định là TẮT (OFF / `false`)**.
+- **Khi tính năng được Bật (ON):** Khi đóng bất kỳ popup/modal nào trên màn hình chơi (`play-bot-v2.html` và `puzzles.html`), hệ thống tự động kích hoạt hàm refresh màn hình (`handleRefresh(120)` hoặc `PuzzleManager.refreshScreen(120)`):
+  - **Độ trễ ổn định trạng thái (120ms Settlement Delay):** Áp dụng độ trễ 120ms trước khi tạo overlay trắng. Khoảng trễ này đảm bảo trình duyệt WebKit trên Kindle hoàn tất việc ẩn lớp DOM modal và vẽ lại bàn cờ tĩnh, đưa phần cứng E-ink về trạng thái nghỉ trước khi kích hoạt chu kỳ refresh vật lý (hoàn toàn tương đương trạng thái khi người chơi ấn nút Refresh thủ công).
+  - Tạo một overlay trắng phủ toàn màn hình `#ffffff` trong 200ms để kích hoạt chu kỳ refresh vật lý của màn hình E-ink, xóa sạch bóng mờ của popup vừa đóng, sau đó gỡ bỏ overlay và gọi `board.render()`.
+  - **Phạm vi áp dụng:** Áp dụng cho toàn bộ các popup: Setup/Level modal, Game Over modal, Bot/Puzzle Info modal, Confirm Resign modal, Confirm Hint/Skip modal, Donate Ko-fi modal (`ChessBackend.onCloseDonate`), và Pawn Promotion modal (`board.onClosePromotion`).
+  - **Chống nháy trắng dư thừa:**
+    - Có cờ debounce guard (`isRefreshing` / `_isRefreshing`) chống tạo nhiều overlay khi thao tác nhanh hoặc gọi lồng nhau.
+    - Trong `play-bot-v2.html`, khi người chơi bấm "New Game" từ Game Over popup để mở tiếp Match Setup popup, hệ thống không kích hoạt refresh ngay lúc đóng Game Over, mà chỉ refresh sau khi Match Setup popup đóng lại, đảm bảo giao diện hiển thị mượt mà không nhấp nháy gián đoạn.
+- **Nút Làm mới thủ công:** Nút **`[Refresh]`** trên action bar của bàn cờ luôn luôn hoạt động bình thường độc lập với cài đặt này.
 
 ---
 
@@ -119,20 +205,19 @@
 | **Level 9** | Đại kiện tướng (Grandmaster) | ~2200 | Giới hạn 8000ms (Max sức mạnh, không Noise) | Offline |
 | **Level 10** | Siêu cấp (Super GM) | ~2400 | Giới hạn 12000ms (Max sức mạnh, không Noise) | Offline |
 
+- **Tự động chọn cấp độ mặc định theo ELO người chơi (Nearest-Neighbor Elo Matching):** Khi mở Match Setup modal (ở trang chủ `index.html`, `chess.html` hoặc `play-bot-v2.html`), hệ thống tự động xác định và kích hoạt sẵn cấp độ Bot có mốc ELO gần nhất với điểm ELO hiện tại của người chơi (`ChessStorage.getClosestBotLevel()`). Người chơi mới bắt đầu với 1200 ELO sẽ tự động được chọn sẵn Cấp 5 (~1200 ELO) thay vì Cấp 1. Khi điểm ELO tăng hoặc giảm sau các trận đấu, cấp độ gợi ý mặc định trong modal sẽ tự động thích ứng theo trình độ hiện tại.
 - **Tùy chọn Đánh giá nước đi (Move Review: Bật/Tắt):** Người chơi có thể bật hoặc tắt tính năng đánh giá nước đi trong modal Cài đặt ván đấu (lưu tự động vào `ChessStorage`).
 
 ***Giải thích về thuật toán tạo độ khó tự nhiên & Đánh giá nước đi cho Offline Bot V2 (Tomitank):***
 - **Sử dụng Engine Tomitank 100% Offline qua Web Worker:** Tất cả 10 cấp độ đều hoạt động offline bằng engine Tomitank (đã tối ưu Hash 16MB cho Kindle).
 - **Thuật toán MultiPV & Noise Injection:** Khác với AI Minimax cũ (ngây ngô và dễ bị bắt bài), Bot V2 mô phỏng tư duy con người bằng cách dùng MultiPV để tìm top 4 nước đi tốt nhất (`best4rootmoves`). Ở các cấp độ thấp (1-8), Bot có tỷ lệ (chance) cố ý chọn nước đi sai lầm trong ngưỡng điểm hao hụt (noiseCp) để "giả lập" con người đánh hỏng.
-- **Phân tích nước đi (Move Evaluation & Badges):** Ứng dụng theo dõi chênh lệch điểm số (Centipawn Loss: $\Delta cp$) sau khi Bot tính toán nước phản hồi để phân loại chất lượng nước đi của người chơi:
-  - $\le 10\text{ cp}$: **`★` Nước đi tốt nhất (Best Move)**
-  - $11 - 50\text{ cp}$: **`✔` Nước đi tốt (Good Move)**
-  - $51 - 150\text{ cp}$: **`?!` Kém chính xác (Inaccuracy)**
-  - $151 - 300\text{ cp}$: **`?` Sai lầm (Mistake)**
-  - $> 300\text{ cp}$: **`??` Đại sai lầm (Blunder)**
-- **Hiển thị kép (Dual Display):**
-  - **Huy hiệu trên bàn cờ (`.sq-review-badge`):** Gắn tại góc ô cờ đích mà người chơi vừa đi tới (tương thích khi xoay bàn cờ và reset khi Đi lại/Ván mới).
-  - **Nhãn trên Thanh trạng thái (Status Bar):** Hiển thị trực tiếp nhãn đánh giá tương ứng (ví dụ: `[★ Nước đi tốt nhất] - Lượt của Bạn`).
+- **Phân tích nước đi & Đánh giá tức thời (Move Review & Best Move Arrow):**
+  - Khi bật tùy chọn **Move Review (Play Bot)** trong Cài đặt (`settings.html`), sau mỗi nước đi của người chơi, hệ thống tự động phân loại chất lượng nước đi và hiển thị phản hồi chiến thuật trực quan:
+    - **Huy hiệu trên bàn cờ (`.sq-review-badge`):** Gắn tại góc ô cờ đích mà người chơi vừa đi tới (`★` Best, `!` Great, `!!` Brilliant, `?!` Inaccuracy, `?` Mistake, `??` Blunder, `[+]` Missed Win, `[#]` Missed Mate).
+    - **Mũi tên chỉ nước tốt nhất (Best Move Arrow):** Nếu nước đi chưa tối ưu (không phải Best/Brilliant/Great), hệ thống tự động vẽ một mũi tên màu xanh lá cây (`#coach-svg`) chỉ từ ô xuất phát tới ô đích của nước đi tốt nhất (`bestUci`). Nếu người chơi đã đi nước tốt nhất (`★`), không vẽ mũi tên thừa.
+    - **Thanh trạng thái chi tiết (Status Bar Review):** Hiển thị ký hiệu đánh giá, nước đi tốt nhất (dưới dạng ký hiệu SAN chuẩn như `Nf3`, `Qxd4+`, `O-O`) kèm theo lời giải thích chiến thuật ngắn gọn, súc tích (ví dụ: `[?? Sai lầm nghiêm trọng] Tốt nhất: Nf3 — Treo Mã`, `[★ Nước đi tốt nhất] Kiểm soát trung tâm`).
+    - **Cơ chế hiển thị trên E-ink:** Huy hiệu, mũi tên và thông tin nước đi tốt nhất được giữ nguyên trên màn hình cho người chơi đọc trong suốt thời gian Bot tính toán và đi quân, và chỉ biến mất khi người chơi chủ động chạm vào quân cờ để chuẩn bị cho nước đi tiếp theo (hoặc khi Đi lại / Ván mới / Xoay bàn cờ). Giúp người chơi đọc thoải mái mà không gây chớp nháy màn hình (ghosting).
+    - Khi tắt tùy chọn Move Review, hệ thống không hiển thị mũi tên, huy hiệu ô cờ hay dòng giải thích Best Move.
 
 #### B. Giao diện Status Bar & Quân cờ bị ăn:
 - **Thanh trạng thái 3 phần (Compact 3-column table):**
@@ -165,9 +250,9 @@
   - **Hòa:** Điều chỉnh nhẹ theo kỳ vọng.
 - **Popup kết quả ván đấu:** Hiển thị thắng/thua/hòa, lý do (Chiếu hết, Đầu hàng, Stalemate, 50-move rule), điểm ELO thay đổi (Ví dụ: `+16 → 1216`), kèm 2 nút bấm: `[Chơi tiếp]` và `[Trang chủ]`.
 - **Auto-save & Resume Game State (Lưu và Khôi phục ván đấu):**
-  - Tự động lưu toàn bộ trạng thái ván cờ vào `localStorage` (`einkchess_saved_bot_game`) sau mỗi nước đi của người chơi, nước đi của Bot, hoặc khi Đi lại (Undo), cũng như sự kiện thoát trang (`beforeunload`/`pagehide`).
-  - Dữ liệu lưu gồm: Cấp độ Bot (`botLevel`), bên cầm quân (`playerSide`), engine state (`fen`, `history`, `positionCounts`, `turn`, `castling`, `epSquare`, `halfmoveClock`), và nước đi gần nhất (`lastMove`).
-  - **Tải lại trang (Reload / F5):** Trực tiếp khôi phục bàn cờ, thế cờ và lượt đi đang chơi dở mà không khởi động lại ván mới hay mở popup cài đặt. Nếu đến lượt Bot đi dở, Bot sẽ tự động suy nghĩ và đi tiếp.
+  - Tự động lưu toàn bộ trạng thái ván cờ vào `localStorage` (`einkchess_saved_bot_game` cho Bot v1 và `einkchess_monolith_saved_game` cho Bot v2) ngay khi bắt đầu ván mới (`newGame()`) — ngay cả khi chưa đi nước cờ nào — cũng như sau mỗi nước đi của người chơi, nước đi của Bot, khi Đi lại (Undo), và sự kiện thoát trang (`beforeunload`/`pagehide`).
+  - Dữ liệu lưu gồm: Cấp độ Bot (`botLevel`/`gRank`), bên cầm quân (`playerSide`/`gPC`), engine state/board (`fen`/`gB`, `history`/`gHist`, `turn`/`gTurn`, `castling`/`gCasB`, `epSquare`/`gEP`, `halfmoveClock`/`gHalf`), và nước đi gần nhất (`lastMove`/`gLast`).
+  - **Tải lại trang (Reload / F5):** Trực tiếp khôi phục bàn cờ, thế cờ, bên cầm quân và lượt đi đang chơi dở mà không khởi động lại ván mới hay mở popup cài đặt. Khi người chơi bắt đầu ván mới cầm quân Trắng và chưa đi nước nào, việc tải lại trang vẫn bảo toàn nguyên vẹn bên cầm quân Trắng và cấu hình ván đấu đã chọn (không bị mất ván hay đảo sang quân Đen). Nếu đến lượt Bot đi dở, Bot sẽ tự động suy nghĩ và đi tiếp.
   - **Trang chủ (`index.html`):** Thẻ Play vs Bot tự động nhận diện trạng thái ván cờ. Nếu đang có ván đấu dở, thẻ trực tiếp hiển thị 2 nút bấm song song: `[Tiếp tục ván đấu (Continue Match)]` (chuyển ngay vào bàn cờ chơi tiếp mà không cần qua popup trung gian) và `[Ván mới (New Game)]` (mở modal cấu hình 10 cấp độ mới). Nếu không có ván dở, hiển thị nút `[Chơi với Bot AI (Play vs AI Bot)]`.
   - **Xóa trạng thái đã lưu:** Khi ván đấu kết thúc tự nhiên (Chiếu hết, Hòa) hoặc người chơi chủ động Đầu hàng (Resign), hệ thống tự động xóa dữ liệu ván đấu đã lưu trong `localStorage` để sẵn sàng cho ván mới tiếp theo.
 
@@ -195,11 +280,15 @@
    - **TRƯỜNG HỢP ĐI ĐÚNG:**
      - Status bar hiển thị nhãn tick lớn `✔`: *"Chính xác! ✔"*.
      - Nếu câu đố còn các nước tiếp theo trong kịch bản: Bot tự động đi nước phản đòn sau 0.5s, người chơi tiếp tục giải nước kế tiếp.
-      - Nếu đã hoàn thành toàn bộ chuỗi nước đi:
-        - Hiển thị popup: *"Giải đố thành công! ♔"*.
-        - Cập nhật điểm ELO và chuỗi giải đúng (Streak).
-        - Cung cấp 2 nút bấm: **`[Tiếp theo]`** và **`[Trang chủ]`**.
-   - **TRƯỜNG HỢP ĐI SAI:**
+     - Nếu đã hoàn thành toàn bộ chuỗi nước đi:
+       - Khóa tương tác bàn cờ (`read-only`), hiển thị huy hiệu tick xanh (`✔`, class `sq-review-badge bg-green`) ở góc trên bên phải (top-right) của ô cờ vừa thực hiện nước đi cuối cùng tương tự như cơ chế đánh giá nước đi (Move Review).
+       - Trì hoãn mở modal kết quả (`#gameover-modal`) trong **5 giây** để người chơi có thời gian quan sát thế cờ sau khi giải xong.
+       - Trong thời gian 5 giây này, người chơi có thể bấm nút **`[Tiếp theo]`** ở Action Bar để chuyển ngay sang câu đố mới mà không cần đợi.
+       - Khi hết 5 giây, hiển thị popup kết quả: *"Giải đố thành công! ♔"* (hoặc *"Solved with mistakes"* nếu có nước đi sai trước đó).
+       - Cập nhật điểm ELO và chuỗi giải đúng (Streak).
+       - Cung cấp 2 nút bấm: **`[Tiếp theo]`** và **`[Trang chủ]`**.
+       - Khi người dùng bấm **`[Tiếp theo]`** (`nextPuzzle()`) hoặc khi hệ thống khởi tạo/phục hồi puzzle mới (`startPuzzle()`, `resumePuzzle()`), bàn cờ tự động kích hoạt lại tương tác (`setInteractive(true)`), xóa class `read-only`, dọn dẹp badge tick xanh và cho phép người chơi chọn quân cờ di chuyển bình thường.
+    - **TRƯỜNG HỢP ĐI SAI:**
      - Status bar hiển thị nhãn cross lớn `✖`: *"Chưa chính xác! ✖"*.
      - Đánh dấu trạng thái `hasFailed = true` (phán quyết 1 lần duy nhất), reset chuỗi Streak.
      - **KHÔNG trừ ELO ngay** — cho phép người chơi thử lại.
@@ -269,7 +358,7 @@
 - **Cơ chế Mở khóa Tự động khi Leo ELO:**
   - Mỗi khi người chơi giải đố thành công và điểm ELO tăng vượt ngưỡng của cấp độ tiếp theo, cấp độ mới sẽ được tự động mở khóa và lưu vào `einkchess_puzzle_max_unlocked_lvl`.
 - **Chuyển đổi linh hoạt giữa các Level đã mở:**
-  - Người chơi có thể tự do mở modal Hành trình (`#skill-modal`) qua nút **`[Hành trình (Journey)]`** hoặc chạm vào huy hiệu ELO (`#puzzle-elo-badge`).
+  - Người chơi có thể tự do mở modal Hành trình (`#skill-modal`) qua nút **`[Hành trình (Journey)]`** trên thanh Action Bar.
   - **Modal Footer linh hoạt:**
     - **Lần đầu tiên vào Puzzle:** Nút **`[Đóng (Close)]`** được ẩn đi (`display: none`), nút **`[Bắt đầu Hành trình mới (Start New Journey)]`** chuyển thành Primary toàn chiều rộng (`btn btn-primary btn-block`) để bắt buộc người chơi thiết lập cấp độ khởi đầu. Người chơi không thể tắt modal ra màn hình trống.
     - **Khi đã thiết lập (Người chơi thông thường):** Modal hiển thị 2 nút: Nút **`[Đóng (Close)]`** màu đen nổi bật (Primary) giúp người dùng an tâm đóng modal mà không đổi trạng thái; Nút **`[Bắt đầu Hành trình mới (Start New Journey)]`** viền trắng (Secondary) chỉ dùng khi người chơi chủ động muốn chọn lại cấp độ và khởi tạo lại điểm ELO.
@@ -375,6 +464,7 @@ Mỗi trò chơi là **một trang HTML riêng** trong EinkChess, dùng chung he
   - `einkchess_quota`: Object lưu trữ số lượt chơi đã dùng trong ngày (`{ date: 'YYYY-MM-DD', bot_cloud: 0, puzzle: 0, pvp: 0 }`).
   - `einkchess_default_bot_lvl`: Cấu hình độ khó của Bot AI được chọn gần nhất (Mặc định: 1).
   - `einkchess_default_side`: Bên cầm quân được chọn gần nhất (Trắng `w` / Đen `b`, mặc định: `w`).
+  - `einkchess_auto_refresh_modal`: Tùy chọn Bật/Tắt tự động nháy trắng làm mới màn hình khi đóng popup (Mặc định: `false`).
   - `einkchess_game_<id>_save` / `_prefs` / `_stats` (`<id>` = `xiangqi`, `caro`, `go`, `tictactoe`, `sudoku`, `minesweeper`): ván đang chơi dở, cấu hình gần nhất và thống kê local của từng Mini Game (mục 4.4).
 
 ### 5.3. Tracking Active Users & Trang Thống Kê (DAU / MAU / Realtime)
@@ -386,19 +476,38 @@ Mỗi trò chơi là **một trang HTML riêng** trong EinkChess, dùng chung he
     - **Realtime Users:** Số thiết bị active trong 10 phút, 30 phút, và 60 phút (1 giờ) gần nhất.
     - **DAU / WAU / MAU / YAU:** Số thiết bị duy nhất hôm nay / 7 ngày qua / 30 ngày qua / 365 ngày qua (Rolling window).
     - **Device Views:** Số lượt thiết bị xem hôm nay (`device_views_today`) và tổng lượt thiết bị xem tích lũy toàn thời gian (`total_device_views_all_time`).
-- **Trang Thống Kê & Tùy Chọn Cài Đặt (`stats.html`):**
-  - Cung cấp trang xem thống kê traffic công khai và tùy chọn cài đặt trò chơi (Game Settings), liên kết từ chân trang (Footer) Trang chủ `index.html`.
+- **Trang Cài Đặt Trò Chơi (`settings.html`):**
+  - Cung cấp trang tùy chọn cài đặt trò chơi (Game Settings) công khai, liên kết từ thẻ thứ 3 trên Trang chủ `index.html`.
   - Thiết kế tối giản, độ tương phản cao, phông chữ lớn và tối ưu hóa touch targets (min 44px) cho thiết bị E-ink.
   - **Tùy chọn Cài đặt Cho phép Đi lại (Allow Undo Setting):**
     - Cho phép người chơi Bật (ON) / Tắt (OFF) tính năng Đi lại (Undo) khi chơi cờ với Bot.
     - Trạng thái được lưu trong `localStorage` (`einkchess_allow_undo`), mặc định là Tắt (`false`).
     - Áp dụng đồng bộ cho toàn bộ Bot v1 (`play-bot.html`) và Bot v2 (`play-bot-v2.html`): khi Tắt, nút Undo sẽ tự động ẩn và thao tác đi lại bị vô hiệu hóa; khi Bật, nút Undo hiển thị và hoạt động bình thường.
   - **Tùy chọn Cài đặt Giao diện Quân cờ (Piece Theme Setting):**
-    - Cho phép người chơi chọn kiểu hiển thị quân cờ: `Chess.com` (Bộ quân cờ chuẩn) hoặc `Unicode` (Ký tự cờ cổ điển).
+    - Cho phép người chơi chọn giữa 3 kiểu hiển thị quân cờ:
+      1. `Chess.com` (`ejgfv` - Mặc định): Bộ quân cờ PNG chuẩn phong cách Neo, đã được xử lý tăng cường tương phản cao (quân Đen thân đen tuyền viền trắng nổi; quân Trắng giữ nguyên màu thân và bóng đổ gốc, nét vẽ bên trong và viền bao ngoài nâng cấp thành đen tuyền `#000000` sắc nét) lưu trữ offline tại `images/pieces/ejgfv/`.
+      2. `Lichess` (`cburnett`): Bộ quân cờ SVG vector chuẩn cburnett tương phản cao siêu nhẹ (<1KB/file), sắc nét ở mọi độ phân giải E-ink, lưu trữ offline tại `images/pieces/cburnett/`.
+      3. `Unicode` (`unicode`): Ký tự cờ văn bản cổ điển (`♔`, `♚`, ...).
     - Trạng thái được lưu trong `localStorage` (`einkchess_piece_theme`), mặc định là `Chess.com` (`ejgfv`).
-    - Bộ quân cờ lưu trữ offline tại `images/pieces/ejgfv/` (PNG chuẩn 1:1), tự động tương thích và hiển thị đồng bộ trên bàn cờ (`ChessBoard`), danh sách quân đã ăn (`captured-white`, `captured-black`) và hộp thoại phong cấp (Promotion Dialog) ở tất cả các chế độ chơi (`play-bot-v2`, `play-bot`, `puzzles`, `analysis`).
-  - Truy vấn trực tiếp REST API từ Supabase, hiển thị các mốc Realtime (10m, 30m, 60m) cùng các số liệu lưu lượng.
-  - Tự động fallback sang chế độ ngoại tuyến (Offline Mode) an toàn khi chưa cấu hình Supabase URL/Anon Key trong khi mục Cài đặt vẫn hoạt động bình thường offline.
+    - Nút chọn theme trên trang Cài đặt (`settings.html`) hiển thị trực tiếp icon quân Mã Trắng tương ứng (`wn.png`, `wn.svg`, `♞`) thay cho text, có `title`/`aria-label` cho trợ năng.
+    - Tự động tương thích và hiển thị đồng bộ trên bàn cờ (`ChessBoard`), danh sách quân đã ăn (`captured-white`, `captured-black`) và hộp thoại phong cấp (Promotion Dialog) ở tất cả các chế độ chơi (`play-bot-v2`, `play-bot`, `puzzles`, `analysis`).
+  - **Tùy chọn Gợi ý nước đi (Show Hints):** Bật/Tắt hiển thị các chấm tròn gợi ý nước đi hợp lệ.
+  - **Tùy chọn Đánh giá nước đi (Move Review):** Bật/Tắt huy hiệu đánh giá và nhận xét chiến thuật tức thì sau mỗi nước đi khi đấu Bot v2.
+  - **Tùy chọn Tự động làm mới khi đóng popup (Auto Refresh on Popup Close):**
+    - Cho phép người chơi Bật (ON) / Tắt (OFF) tự động flash trắng khử bóng mờ sau khi đóng các popup (mặc định: `false` / TẮT). Khi Bật, hệ thống áp dụng cơ chế 120ms Settlement Delay và 200ms white overlay khi đóng bất kỳ modal nào. Nút Refresh thủ công trên action bar luôn hoạt động độc lập không phụ thuộc cài đặt này.
+
+- **Trang Thống Kê Lưu Lượng Nội Bộ (`stats.html`):**
+  - Trang báo cáo lưu lượng truy cập và phân tích người chơi dành riêng cho quản trị viên / nhà phát triển.
+  - Không hiển thị công khai trên giao diện người dùng thông thường (đã gỡ bỏ toàn bộ liên kết điều hướng từ Trang chủ và sitemap công khai, chặn bot tìm kiếm qua `robots.txt`).
+  - Truy cập trực tiếp qua URL `stats.html`.
+  - Truy vấn trực tiếp REST API từ Supabase, hiển thị các mốc Realtime (10m, 30m, 60m) cùng các số liệu lưu lượng (DAU, WAU, MAU, YAU, Device Views).
+  - **Biểu đồ Line Daily Active Users (DAU Trend - 7D / 30D / 90D):**
+    - Sử dụng kỹ thuật Pure SVG (ES5 Vanilla JS), không phụ thuộc thư viện bên thứ 3, tối ưu độ tương phản đơn sắc nét cao cho màn hình E-ink (không animation, không blur/shadow).
+    - Cung cấp nhóm nút chuyển đổi nhanh 3 mốc: `7 Ngày (7D)`, `30 Ngày (30D)`, `90 Ngày (90D)`.
+    - Hiển thị thống kê tóm tắt nhanh: Trung bình DAU (`Average`) và Đỉnh DAU (`Peak`) trong khoảng thời gian đã chọn.
+    - Trục tung Y có lưới tọa độ đứt nét xám nhạt tự động căn chỉnh mốc tối đa; trục hoành X đánh dấu các mốc ngày (DD/MM); đường biểu diễn nét đen đậm (`stroke-width: 2.5px`) kèm các điểm chấm tròn và nhãn số lượng người dùng.
+    - Đồng bộ truy vấn qua SQL View `v_daily_active_users` (tổng hợp `COUNT(DISTINCT device_id)` theo ngày trong 90 ngày qua) và tự động sinh dữ liệu mẫu hợp lý khi ở chế độ ngoại tuyến (Offline Mode).
+  - Tự động fallback sang chế độ ngoại tuyến (Offline Mode) an toàn khi chưa cấu hình Supabase URL/Anon Key trong khi mục Cài đặt và biểu đồ mẫu vẫn hoạt động trơn tru.
 
 ### 5.4. Cơ chế Quota Freemium & Lộ trình Tính phí
 1. **Chế độ Miễn phí Hoàn toàn (Free & Unlimited):**
@@ -549,13 +658,21 @@ Mỗi trò chơi là **một trang HTML riêng** trong EinkChess, dùng chung he
   - [x] Tích hợp nút "Phân tích ván đấu" vào Modal Game Over của `play-bot-v2.html` và lưu dữ liệu ván đấu tự động qua `ChessStorage.saveAnalysisGame()`.
   - [x] Tích hợp nút "Xem lại & Phân tích ván trước" trên màn hình chính `index.html` trong Modal Cấu hình ván mới nếu có dữ liệu ván đấu đã chơi trước đó.
   - [x] Chuyển đổi hiển thị điểm ELO trên `index.html`: Bỏ huy hiệu ELO ở thanh Header chung, đưa điểm ELO tương ứng vào từng thẻ chế độ (`#bot-elo-badge` tại thẻ Play vs Bot, `#puzzle-elo-badge` tại thẻ Chess Puzzles).
-  - [x] Chuyển mục Traffic thành thẻ chức năng thứ 3 trên Trang chủ: "Cài đặt & Thống kê (Settings & Traffic)" dẫn trực tiếp vào `stats.html` để tùy chỉnh cài đặt và xem báo cáo lưu lượng.
+  - [x] Tách riêng trang Cài đặt (`settings.html`) và Thống kê lưu lượng (`stats.html`):
+    - Thẻ thứ 3 trên Trang chủ chuyển thành "Cài đặt (Settings)" dẫn trực tiếp vào `settings.html`.
+    - `settings.html` chứa toàn bộ tùy chỉnh: Cho phép Đi lại (Undo), Giao diện quân cờ (Theme), Gợi ý nước đi (Show Hints) và Đánh giá nước đi (Move Review).
+    - `stats.html` tách thành trang quản trị lưu lượng nội bộ (Traffic Overview, Biểu đồ hoạt động người dùng DAU / WAU / MAU 7D/30D/90D SVG đa chế độ với cửa sổ rolling 7 ngày / 30 ngày, thống kê TB và đỉnh, hỗ trợ chạm/rê chuột vào từng điểm để xem giá trị chi tiết), gỡ bỏ liên kết từ trang chủ và sitemap công khai, chặn crawler qua `robots.txt`.
   - [x] Chuyển đổi hiển thị ELO và thông tin cấp độ Bot trên `play-bot-v2.html`: Loại bỏ huy hiệu ELO/Bot info trên thanh Header, tích hợp thành 1 item dạng nút bấm (`#bot-meta`, `.puzzle-meta-box`) nằm ở vị trí chính giữa trên cùng một hàng của thanh nút điều khiển Footer (Action Bar). Rút gọn nội dung sang định dạng siêu gọn `Lvl {lvl} · {elo}` (EN) / `Cấp {lvl} · {elo}` (VI) (VD: `Lvl 1 · 400` / `Cấp 1 · 400`). Khi nhấn vào nút `#bot-meta`, hiển thị popup **Thông tin Trận đấu (Match Information Modal)** bao gồm: ELO người chơi & bên cầm quân, cấp độ & engine Bot, bảng dự tính điểm ELO cược (Win / Draw / Loss), đặc tính AI tương ứng theo cấp độ, và nút Đóng (Close) không làm gián đoạn ván cờ đang chơi.
-  - [x] Chuyển cài đặt "Gợi ý nước đi (Show Hints)" và "Đánh giá nước đi (Move Review)" vào mục Cài đặt Trò chơi trên trang `stats.html`:
-    - Loại bỏ nút "Hints: ON/OFF" trên thanh Action Bar của `play-bot-v2.html` và `play-bot.html`, giúp thanh điều khiển gọn gàng còn 6 nút chuẩn cân đối.
-    - Loại bỏ tùy chọn "3. Move Review" khỏi modal thiết lập ván đấu trên Trang chủ `index.html` và `play-bot-v2.html`, giúp popup mở ván tinh gọn và thao tác nhanh chóng hơn.
-    - Bổ sung 2 cài đặt `[BẬT / TẮT]` tương ứng trong thẻ GAME SETTINGS của `stats.html` và đồng bộ qua `ChessStorage.getShowHints()` / `ChessStorage.getDefaultBotReview()`.
+  - [x] Loại bỏ nút "Hints: ON/OFF" trên thanh Action Bar của `play-bot-v2.html` và `play-bot.html`, giúp thanh điều khiển gọn gàng còn 6 nút chuẩn cân đối.
+  - [x] Loại bỏ tùy chọn "3. Move Review" khỏi modal thiết lập ván đấu trên Trang chủ `index.html` và `play-bot-v2.html`, giúp popup mở ván tinh gọn và thao tác nhanh chóng hơn.
   - [x] Bàn cờ tại màn hình phân tích `analysis.html` được thiết lập ở chế độ chỉ xem (`readOnly: true`, `interactive: false`), vô hiệu hóa việc chọn quân và highlight nước đi khi chạm vào các ô bàn cờ.
+  - [x] **Tái Sử Dụng & Nâng Cấp Module Phân Loại Nước Đi (`js/chess-review.js`):** Tích hợp sâu thư viện `chess-review.js` vào `analysis.html`, bổ sung thuật toán phân loại nước đi chuyên sâu: Nước đi Thiên tài (Brilliant `!!`), Nước đi Xuất sắc (Great `!`), Tối ưu (`★`), Tốt (`✔`), Kém chính xác (`?!`), Sai lầm (`?`), Đại sai lầm (`??`), Bỏ lỡ thắng cuộc (Missed Win), Bỏ lỡ chiếu hết (Missed Mate) dựa trên chênh lệch đánh giá và kiểm tra tĩnh Static Exchange Evaluation (SEE).
+  - [x] **Mũi Tên Chỉ Đường Chiến Thuật Trực Quan (Tactical Coach Arrows):** Lớp phủ SVG trên bàn cờ phân tích (`#analysis-coach-svg`) tự động hiển thị mũi tên trực quan chuẩn tương phản cao E-ink:
+    - Mũi tên xanh lá cây (`green`): Chỉ ra nước đi tối ưu mà đáng lẽ người chơi nên đi (`bestMove`).
+    - Mũi tên xanh mòng két (`teal`): Chỉ ra nước đi trừng phạt của đối phương khi người chơi mắc sai lầm/blunder/bỏ lỡ nước thắng (`punishMove`).
+    - Tự động xoay tọa độ mũi tên theo góc nhìn bàn cờ (`flip`).
+  - [x] **Huy Hiệu Trực Quan Trên Ô Cờ (On-Board Move Badges):** Hiển thị trực tiếp huy hiệu đánh giá (`!!`, `!`, `★`, `✔`, `?!`, `?`, `??`) trên ô cờ đích của nước vừa đi đồng bộ với bảng lịch sử.
+  - [x] **Đồng Bộ Thời Gian Tính Toán:** Giá trị thời gian chọn trong Modal Cấu hình (600ms, 1200ms, 2000ms) được truyền trực tiếp vào `ai.analyze(fen, thinkTime)` và điều chỉnh phân loại `ChessReview.classifyMove(...)`.
 
 ### Phase 6 — PvP Online & Polish Toàn Diện (Tạm hoãn / Ẩn trên Trang chủ)
 - [ ] Thẻ "Chơi với Bạn bè (PvP)" đang tạm thời được comment ẩn trên `index.html`.

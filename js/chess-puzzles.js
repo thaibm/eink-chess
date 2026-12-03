@@ -46,6 +46,7 @@
         puzzleColor: 'w', // color the player plays
         hasFailed: false,  // set true on first wrong move (proportional ELO)
         isSolved: false,   // set true when puzzle is completed
+        modalTimer: null,
 
         // ELO bucket range
         MIN_BUCKET: 400,
@@ -91,14 +92,26 @@
                     self.handlePlayerMove(move);
                 }
             });
+            this.board.onClosePromotion = function() {
+                if (self.shouldAutoRefreshOnModalClose()) {
+                    self.refreshScreen(120);
+                }
+            };
 
             this.updateHeaderUI();
             this.updateActionBarUI();
 
             // Send telemetry ping
             var backend = getBackend();
-            if (backend && backend.sendPing) {
-                backend.sendPing('play_puzzle', '/puzzles.html');
+            if (backend) {
+                backend.onCloseDonate = function() {
+                    if (self.shouldAutoRefreshOnModalClose()) {
+                        self.refreshScreen(120);
+                    }
+                };
+                if (backend.sendPing) {
+                    backend.sendPing('play_puzzle', '/puzzles.html');
+                }
             }
 
             if (storage && !storage.hasChosenPuzzleSkill()) {
@@ -195,6 +208,9 @@
             if (modal) {
                 modal.className = 'modal-overlay';
                 modal.style.display = 'none';
+            }
+            if (this.shouldAutoRefreshOnModalClose()) {
+                this.refreshScreen(120);
             }
         },
 
@@ -311,6 +327,9 @@
                 modal.className = 'modal-overlay';
                 modal.style.display = 'none';
             }
+            if (this.shouldAutoRefreshOnModalClose()) {
+                this.refreshScreen(120);
+            }
         },
 
         selectSkillLevel: function(elo) {
@@ -359,7 +378,10 @@
             this.hasFailed = false;
             if (this.board) {
                 this.board.selectedSquare = null;
-                this.board.validDestinations = [];
+                this.board.validMoves = [];
+                if (this.board.setInteractive) {
+                    this.board.setInteractive(true);
+                }
             }
             this.closeSkillModal();
             this.updateHeaderUI();
@@ -553,6 +575,9 @@
 
             if (this.board) {
                 this.board.orientation = this.puzzleColor;
+                if (this.board.setInteractive) {
+                    this.board.setInteractive(true);
+                }
                 this.board.setEngine(this.engine);
             }
 
@@ -712,6 +737,13 @@
         },
 
         startPuzzle: function(puzzle) {
+            if (this.modalTimer) {
+                clearTimeout(this.modalTimer);
+                this.modalTimer = null;
+            }
+            if (this.board && this.board.clearReviewBadge) {
+                this.board.clearReviewBadge();
+            }
             this.currentPuzzle = puzzle;
             this.hasFailed = false;
             this.isSolved = false;
@@ -734,6 +766,9 @@
             this.puzzleColor = this.engine.turn === 'w' ? 'b' : 'w';
             if (this.board) {
                 this.board.orientation = this.puzzleColor;
+                if (this.board.setInteractive) {
+                    this.board.setInteractive(true);
+                }
                 this.board.setEngine(this.engine);
             }
 
@@ -905,6 +940,9 @@
                 modal.className = 'modal-overlay';
                 modal.style.display = 'none';
             }
+            if (this.shouldAutoRefreshOnModalClose()) {
+                this.refreshScreen(120);
+            }
         },
 
         confirmHint: function() {
@@ -991,6 +1029,9 @@
                 modal.className = 'modal-overlay';
                 modal.style.display = 'none';
             }
+            if (this.shouldAutoRefreshOnModalClose()) {
+                this.refreshScreen(120);
+            }
         },
 
         confirmSkip: function() {
@@ -1019,6 +1060,10 @@
         },
 
         nextPuzzle: function() {
+            if (this.modalTimer) {
+                clearTimeout(this.modalTimer);
+                this.modalTimer = null;
+            }
             this.closeModal();
             this.currentPuzzle = null;
             this.solutionMoves = [];
@@ -1027,7 +1072,13 @@
             this.hasFailed = false;
             if (this.board) {
                 this.board.selectedSquare = null;
-                this.board.validDestinations = [];
+                this.board.validMoves = [];
+                if (this.board.clearReviewBadge) {
+                    this.board.clearReviewBadge();
+                }
+                if (this.board.setInteractive) {
+                    this.board.setInteractive(true);
+                }
             }
             var storage = getStorage();
             if (storage) {
@@ -1038,6 +1089,7 @@
         },
 
         puzzleSolved: function() {
+            if (this.isSolved) return;
             this.isPlayerTurn = false;
             this.isSolved = true;
             this.updateActionBarUI();
@@ -1071,9 +1123,25 @@
 
             this.updateHeaderUI();
             
+            // Set green checkmark review badge on the last move square
+            if (this.board) {
+                if (this.board.setInteractive) {
+                    this.board.setInteractive(false);
+                }
+                if (this.board.setReviewBadge && this.solutionMoves && this.solutionMoves.length > 0) {
+                    var lastUci = this.solutionMoves[this.solutionMoves.length - 1];
+                    if (lastUci && lastUci.length >= 4) {
+                        var targetCoords = this.algebraicToCoords(lastUci.substring(2, 4));
+                        if (targetCoords) {
+                            this.board.setReviewBadge(targetCoords.r, targetCoords.c, '✔', false, 'bg-green');
+                        }
+                    }
+                }
+            }
+
             if (typeof document === 'undefined') return;
 
-            // Show Game Over Modal
+            // Prepare Game Over Modal
             var modal = document.getElementById('gameover-modal');
             var body = document.getElementById('gameover-body');
             var title = document.getElementById('gameover-title');
@@ -1134,6 +1202,24 @@
                 }
             }
             
+            // Delay modal display by 5s to allow player to review the completed board
+            if (this.modalTimer) {
+                clearTimeout(this.modalTimer);
+                this.modalTimer = null;
+            }
+            var self = this;
+            this.modalTimer = setTimeout(function() {
+                self.showGameOverModal();
+            }, 5000);
+        },
+
+        showGameOverModal: function() {
+            if (this.modalTimer) {
+                clearTimeout(this.modalTimer);
+                this.modalTimer = null;
+            }
+            if (typeof document === 'undefined') return;
+            var modal = document.getElementById('gameover-modal');
             if (modal) {
                 modal.className = 'modal-overlay active';
                 modal.style.display = 'block';
@@ -1141,16 +1227,40 @@
         },
 
         closeModal: function() {
+            if (this.modalTimer) {
+                clearTimeout(this.modalTimer);
+                this.modalTimer = null;
+            }
             if (typeof document === 'undefined') return;
             var modal = document.getElementById('gameover-modal');
             if (modal) {
                 modal.className = 'modal-overlay';
                 modal.style.display = 'none';
             }
+            if (this.shouldAutoRefreshOnModalClose()) {
+                this.refreshScreen(120);
+            }
         },
 
-        refreshScreen: function() {
-            if (typeof document === 'undefined') return;
+        shouldAutoRefreshOnModalClose: function() {
+            var storage = getStorage();
+            return (storage && storage.getAutoRefreshModal) ? storage.getAutoRefreshModal() : false;
+        },
+
+        refreshScreen: function(delay) {
+            if (typeof document === 'undefined' || !document.createElement || !document.body) return;
+            if (this._isRefreshing) return;
+
+            var self = this;
+            if (delay && delay > 0) {
+                setTimeout(function() {
+                    self.refreshScreen();
+                }, delay);
+                return;
+            }
+
+            this._isRefreshing = true;
+
             var overlay = document.createElement('div');
             overlay.style.position = 'fixed';
             overlay.style.top = '0';
@@ -1161,8 +1271,8 @@
             overlay.style.backgroundColor = '#ffffff';
             document.body.appendChild(overlay);
 
-            var self = this;
             setTimeout(function() {
+                self._isRefreshing = false;
                 if (overlay.parentNode) {
                     overlay.parentNode.removeChild(overlay);
                 }
@@ -1181,7 +1291,7 @@
 
     if (typeof document !== 'undefined') {
         document.addEventListener('DOMContentLoaded', function() {
-            if (document.getElementById('puzzle-elo-badge')) {
+            if (document.getElementById('puzzle-meta') || document.getElementById('puzzle-info-modal')) {
                 PuzzleManager.init();
             }
         });

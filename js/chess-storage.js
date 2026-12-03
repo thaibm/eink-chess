@@ -25,13 +25,18 @@
         QUOTA: 'einkchess_quota',
         DEFAULT_BOT_LEVEL: 'einkchess_default_bot_lvl',
         DEFAULT_BOT_LEVEL_V2: 'einkchess_default_bot_lvl_v2',
+        DEFAULT_BOT_VERSION: 'einkchess_default_bot_version',
         DEFAULT_SIDE: 'einkchess_default_side',
         DEFAULT_BOT_REVIEW: 'einkchess_default_bot_review',
         ALLOW_UNDO: 'einkchess_allow_undo',
         PIECE_THEME: 'einkchess_piece_theme',
         SHOW_HINTS: 'einkchess_show_hints',
         SAVED_BOT_GAME_V2: 'einkchess_saved_bot_game_v2',
-        ANALYSIS_GAME: 'einkchess_analysis_game'
+        SAVED_MONOLITH_GAME: 'einkchess_monolith_saved_game',
+        ANALYSIS_GAME: 'einkchess_analysis_game',
+        AUTO_REFRESH_MODAL: 'einkchess_auto_refresh_modal',
+        BOT_CAN_RESIGN: 'einkchess_bot_can_resign',
+        TIME_CONTROL_MODE: 'einkchess_time_control_mode'
     };
 
     function generateUUID() {
@@ -324,6 +329,62 @@
             return this.remove(STORAGE_KEYS.SAVED_BOT_GAME_V2);
         },
 
+        // --- Monolith Bot Game State (chess.html - Bot v2) ---
+        saveMonolithGame: function(gameState) {
+            return this.set(STORAGE_KEYS.SAVED_MONOLITH_GAME, gameState);
+        },
+
+        getSavedMonolithGame: function() {
+            return this.get(STORAGE_KEYS.SAVED_MONOLITH_GAME, null);
+        },
+
+        clearSavedMonolithGame: function() {
+            return this.remove(STORAGE_KEYS.SAVED_MONOLITH_GAME);
+        },
+
+        // Unified check across both modes (v1: play-bot-v2.html, v2: chess.html)
+        getBotSavedStatus: function() {
+            var s1 = this.getSavedBotGameV2();
+            var hasV1 = !!(s1 && s1.engine && !s1.gameOver);
+            var v1Info = {
+                exists: hasV1,
+                level: (hasV1 && s1.botLevel) ? s1.botLevel : 1,
+                side: (hasV1 && s1.playerSide) ? s1.playerSide : 'w',
+                savedAt: (hasV1 && (s1.savedAt || s1.updatedAt)) ? (s1.savedAt || s1.updatedAt) : 0,
+                data: s1
+            };
+
+            var s2 = this.getSavedMonolithGame();
+            var hasV2 = !!(s2 && s2.gB && s2.gB.length === 64 && s2.gActive);
+            var v2Level = 1;
+            if (hasV2 && typeof s2.gRank === 'number') {
+                v2Level = s2.gRank + 1;
+            }
+            var v2Side = (hasV2 && s2.gPC === -1) ? 'b' : 'w';
+            var v2Info = {
+                exists: hasV2,
+                level: v2Level,
+                side: v2Side,
+                savedAt: (hasV2 && (s2.savedAt || s2.updatedAt)) ? (s2.savedAt || s2.updatedAt) : 0,
+                data: s2
+            };
+
+            var count = (hasV1 ? 1 : 0) + (hasV2 ? 1 : 0);
+            var latest = null;
+            if (count === 1) {
+                latest = hasV1 ? 'v1' : 'v2';
+            } else if (count === 2) {
+                latest = (v2Info.savedAt >= v1Info.savedAt) ? 'v2' : 'v1';
+            }
+
+            return {
+                v1: v1Info,
+                v2: v2Info,
+                count: count,
+                latest: latest
+            };
+        },
+
         // --- Post-Game Analysis State ---
         saveAnalysisGame: function(analysisData) {
             return this.set(STORAGE_KEYS.ANALYSIS_GAME, analysisData);
@@ -354,8 +415,42 @@
         getDefaultBotLevel: function() { return this.get(STORAGE_KEYS.DEFAULT_BOT_LEVEL, 1); },
         setDefaultBotLevel: function(lvl) { this.set(STORAGE_KEYS.DEFAULT_BOT_LEVEL, lvl); },
         
-        getDefaultBotLevelV2: function() { return this.get(STORAGE_KEYS.DEFAULT_BOT_LEVEL_V2, 1); },
+        getClosestBotLevel: function(elo) {
+            var targetElo = (typeof elo === 'number' && !isNaN(elo)) ? elo : this.getBotElo();
+            var levels = [
+                { level: 1, elo: 400 },
+                { level: 2, elo: 600 },
+                { level: 3, elo: 800 },
+                { level: 4, elo: 1000 },
+                { level: 5, elo: 1200 },
+                { level: 6, elo: 1400 },
+                { level: 7, elo: 1600 },
+                { level: 8, elo: 1800 },
+                { level: 9, elo: 2200 },
+                { level: 10, elo: 2400 }
+            ];
+            var bestLevel = 1;
+            var minDiff = 999999;
+            for (var i = 0; i < levels.length; i++) {
+                var diff = Math.abs(levels[i].elo - targetElo);
+                if (diff < minDiff) {
+                    minDiff = diff;
+                    bestLevel = levels[i].level;
+                }
+            }
+            return bestLevel;
+        },
+
+        getDefaultBotLevelV2: function() { return this.getClosestBotLevel(); },
         setDefaultBotLevelV2: function(lvl) { this.set(STORAGE_KEYS.DEFAULT_BOT_LEVEL_V2, parseInt(lvl, 10)); },
+
+        getDefaultBotVersion: function() {
+            return this.get(STORAGE_KEYS.DEFAULT_BOT_VERSION, 'v2');
+        },
+
+        setDefaultBotVersion: function(ver) {
+            return this.set(STORAGE_KEYS.DEFAULT_BOT_VERSION, ver);
+        },
 
         getDefaultSide: function() {
             return this.get(STORAGE_KEYS.DEFAULT_SIDE, 'w');
@@ -382,14 +477,17 @@
             return this.set(STORAGE_KEYS.ALLOW_UNDO, !!allow);
         },
 
-        // --- Piece Theme Setting (ejgfv/Chess.com vs Unicode) ---
+        // --- Piece Theme Setting (ejgfv/Chess.com, cburnett/Lichess, Unicode) ---
         getPieceTheme: function() {
             var theme = this.get(STORAGE_KEYS.PIECE_THEME, 'ejgfv');
-            return theme === 'unicode' ? 'unicode' : 'ejgfv';
+            if (theme === 'unicode' || theme === 'cburnett' || theme === 'ejgfv') {
+                return theme;
+            }
+            return 'ejgfv';
         },
 
         setPieceTheme: function(theme) {
-            var validTheme = theme === 'unicode' ? 'unicode' : 'ejgfv';
+            var validTheme = (theme === 'unicode' || theme === 'cburnett') ? theme : 'ejgfv';
             return this.set(STORAGE_KEYS.PIECE_THEME, validTheme);
         },
 
@@ -400,6 +498,40 @@
 
         setShowHints: function(enabled) {
             return this.set(STORAGE_KEYS.SHOW_HINTS, !!enabled);
+        },
+
+        // --- Auto Refresh on Modal Close Setting (default: false) ---
+        getAutoRefreshModal: function() {
+            return this.get(STORAGE_KEYS.AUTO_REFRESH_MODAL, false);
+        },
+
+        setAutoRefreshModal: function(enabled) {
+            return this.set(STORAGE_KEYS.AUTO_REFRESH_MODAL, !!enabled);
+        },
+
+        // --- Bot Can Resign Setting (default: false / OFF) ---
+        getBotCanResign: function() {
+            return this.get(STORAGE_KEYS.BOT_CAN_RESIGN, false);
+        },
+
+        setBotCanResign: function(enabled) {
+            return this.set(STORAGE_KEYS.BOT_CAN_RESIGN, !!enabled);
+        },
+
+        // --- Time Control Mode Setting (default: 'rapid', options: 'rapid', 'blitz', 'untimed') ---
+        getTimeControlMode: function() {
+            var mode = this.get(STORAGE_KEYS.TIME_CONTROL_MODE, 'rapid');
+            if (mode !== 'blitz' && mode !== 'rapid' && mode !== 'untimed') {
+                mode = 'rapid';
+            }
+            return mode;
+        },
+
+        setTimeControlMode: function(mode) {
+            if (mode !== 'blitz' && mode !== 'rapid' && mode !== 'untimed') {
+                mode = 'rapid';
+            }
+            return this.set(STORAGE_KEYS.TIME_CONTROL_MODE, mode);
         },
 
         // --- Local Quota Management ---
