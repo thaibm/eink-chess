@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="Sudoku for Kindle & E-ink - easy, medium and hard puzzles with notes. EinkChess">
+    <title>Sudoku - EinkChess</title>
+    <link rel="stylesheet" href="css/einkchess.css?v=65">
+    <link rel="stylesheet" href="css/games.css?v=1">
+    <link rel="canonical" href="https://einkchess.fun/sudoku.html">
+</head>
+
+<body>
+    <div class="app-container">
+        <div class="header">
+            <div class="header-top">
+                <a href="index.html" class="header-logo" data-i18n="header.logo">EinkChess</a>
+                <div class="header-center" data-i18n="games.sd_title">Sudoku</div>
+                <div class="header-actions">
+                    <button class="btn btn-sm btn-lang-toggle" onclick="ChessI18n.toggleLang()">EN</button>
+                    <a href="index.html" class="btn btn-sm" data-i18n="header.menu">Menu</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="gm-board-wrap" id="gm-board"></div>
+
+        <div class="gm-status" id="gm-status">&nbsp;</div>
+
+        <div class="sd-pad" id="gm-pad">
+            <div class="sd-pad-row">
+                <div class="sd-pad-cell"><button class="btn" id="pad-1" onclick="App.digit(1)">1</button></div>
+                <div class="sd-pad-cell"><button class="btn" id="pad-2" onclick="App.digit(2)">2</button></div>
+                <div class="sd-pad-cell"><button class="btn" id="pad-3" onclick="App.digit(3)">3</button></div>
+                <div class="sd-pad-cell"><button class="btn" id="pad-4" onclick="App.digit(4)">4</button></div>
+                <div class="sd-pad-cell"><button class="btn" id="pad-5" onclick="App.digit(5)">5</button></div>
+            </div>
+            <div class="sd-pad-row">
+                <div class="sd-pad-cell"><button class="btn" id="pad-6" onclick="App.digit(6)">6</button></div>
+                <div class="sd-pad-cell"><button class="btn" id="pad-7" onclick="App.digit(7)">7</button></div>
+                <div class="sd-pad-cell"><button class="btn" id="pad-8" onclick="App.digit(8)">8</button></div>
+                <div class="sd-pad-cell"><button class="btn" id="pad-9" onclick="App.digit(9)">9</button></div>
+                <div class="sd-pad-cell"><button class="btn sd-pad-small" onclick="App.erase()" data-i18n="games.sd_btn_erase">Erase</button></div>
+            </div>
+        </div>
+
+        <div class="gm-actions" id="gm-actions">
+            <div class="gm-actions-row">
+                <div class="gm-actions-cell"><button class="btn" id="btn-notes" onclick="App.toggleNotes()" data-i18n="games.sd_btn_notes">Notes</button></div>
+                <div class="gm-actions-cell"><button class="btn" onclick="App.undo()" data-i18n="game.btn_undo">Undo</button></div>
+                <div class="gm-actions-cell"><button class="btn" onclick="App.hint()" data-i18n="games.btn_hint">Hint</button></div>
+                <div class="gm-actions-cell"><button class="btn" onclick="App.check()" data-i18n="games.sd_btn_check">Check</button></div>
+                <div class="gm-actions-cell"><button class="btn" onclick="App.showInfo()" data-i18n="games.btn_stats">Stats</button></div>
+                <div class="gm-actions-cell"><button class="btn btn-primary" onclick="App.openSetup(true)" data-i18n="games.btn_new_short">New</button></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/chess-storage.js?v=32"></script>
+    <script src="js/chess-i18n.js?v=56"></script>
+    <script src="js/games-i18n.js?v=1"></script>
+    <script src="js/chess-backend.js?v=12"></script>
+    <script src="js/games-common.js?v=1"></script>
+    <script src="js/game-sudoku.js?v=1"></script>
+    <script src="js/game-sudoku-bank.js?v=1"></script>
+    <script>
+        var App = (function () {
+            var G = EinkGames;
+            var S = Sudoku;
+            var t = G.t;
+            var ID = 'sudoku';
+            var LEVELS = ['easy', 'medium', 'hard'];
+
+            /* st: { level, puzzle[81], solution[81], values[81], notes[81] (bitmask),
+                     hints, checks, elapsed, over } */
+            var st = null;
+            var view = null;
+            var sel = -1;
+            var notesMode = false;
+            var history = [];   // snapshots {values, notes}
+            var wrong = {};     // cells flagged by "Check" until the next change
+            var clock = null;
+
+            function levelLabel(l) {
+                return t('games.sd_level_' + l);
+            }
+
+            function remaining() {
+                var n = 0;
+                for (var i = 0; i < 81; i++) if (!st.values[i]) n++;
+                return n;
+            }
+
+            function notesHtml(mask) {
+                var fs = Math.max(9, Math.floor(view.cell * 0.27));
+                var h = '<div class="sd-notes" style="font-size:' + fs + 'px;line-height:' + fs + 'px">';
+                for (var r = 0; r < 3; r++) {
+                    h += '<div class="sd-notes-row">';
+                    for (var c = 0; c < 3; c++) {
+                        var d = r * 3 + c + 1;
+                        h += '<div class="sd-note">' + ((mask & (1 << d)) ? d : '') + '</div>';
+                    }
+                    h += '</div>';
+                }
+                return h + '</div>';
+            }
+
+            function render() {
+                var conf = S.conflicts(st.values);
+                var selVal = sel >= 0 ? st.values[sel] : 0;
+                for (var i = 0; i < 81; i++) {
+                    var v = st.values[i];
+                    var given = !!st.puzzle[i];
+                    var html = v ? String(v) : (st.notes[i] ? notesHtml(st.notes[i]) : '');
+                    var cls = [];
+                    if (given) cls.push('sd-given');
+                    if (!given && conf[i]) cls.push('sd-conflict');
+                    else if (wrong[i]) cls.push('sd-wrong');
+                    if (i === sel) cls.push('gm-selected');
+                    else if (selVal && v === selVal) cls.push('sd-same');
+                    view.set(S.ROW[i], S.COL[i], html, cls.join(' '));
+                }
+                renderPad();
+                renderStatus();
+            }
+
+            function renderPad() {
+                var counts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                for (var i = 0; i < 81; i++) if (st.values[i]) counts[st.values[i]]++;
+                for (var d = 1; d <= 9; d++) {
+                    var b = G.byId('pad-' + d);
+                    var cls = 'btn' + (counts[d] >= 9 ? ' sd-done' : '');
+                    if (b && b.className !== cls) b.className = cls;
+                }
+                var nb = G.byId('btn-notes');
+                var ncls = 'btn' + (notesMode ? ' gm-toggle-on' : '');
+                if (nb && nb.className !== ncls) nb.className = ncls;
+            }
+
+            function renderStatus() {
+                var txt;
+                if (st.over) {
+                    txt = t('games.sd_solved', { time: G.formatTime(st.elapsed) });
+                } else {
+                    txt = t('games.sd_remaining', { n: remaining() });
+                    if (notesMode) txt += ' <span class="gm-sub">· ' + t('games.sd_notes_on') + '</span>';
+                }
+                G.setText('gm-status', txt + ' <span class="gm-sub">· ' + levelLabel(st.level) + '</span>');
+            }
+
+            function save() {
+                if (!st) return;
+                if (clock) st.elapsed = clock.seconds();
+                G.saveGame(ID, st);
+            }
+
+            function snapshot() {
+                history.push({ values: st.values.slice(), notes: st.notes.slice() });
+                if (history.length > 300) history.shift();
+                wrong = {};
+            }
+
+            function checkSolved() {
+                for (var i = 0; i < 81; i++) if (st.values[i] !== st.solution[i]) return false;
+                return true;
+            }
+
+            function finish() {
+                clock.stop();
+                st.elapsed = clock.seconds();
+                st.over = true;
+                sel = -1;
+                G.addStat(ID, st.level, 'won');
+                var record = false;
+                if (!st.hints) record = G.addBest(ID, st.level, 'best', Math.round(st.elapsed));
+                G.saveGame(ID, st);
+                render();
+                var body = '<div class="gm-result-big">' + t('games.sd_solved_title') + '</div>' +
+                    '<div class="gm-rules">' + t('games.sd_solved_detail', { time: G.formatTime(st.elapsed), hints: st.hints }) +
+                    (record ? '<br><strong>★ ' + t('games.new_record') + '</strong>' : '') + '</div>';
+                G.openModal({
+                    title: t('games.game_over_title'),
+                    body: body,
+                    buttons: [
+                        { label: t('donate.btn_close') },
+                        { label: t('games.btn_new_short'), primary: true, onClick: function () { openSetup(true); } }
+                    ]
+                });
+            }
+
+            function setValue(i, d) {
+                snapshot();
+                if (st.values[i] === d) {
+                    st.values[i] = 0;
+                } else {
+                    st.values[i] = d;
+                    st.notes[i] = 0;
+                    // remove this digit from peer notes
+                    var peers = S.PEERS[i];
+                    for (var p = 0; p < peers.length; p++) st.notes[peers[p]] &= ~(1 << d);
+                }
+                afterChange();
+            }
+
+            function afterChange() {
+                if (checkSolved()) {
+                    finish();
+                    return;
+                }
+                save();
+                render();
+            }
+
+            function tap(r, c) {
+                if (!st || st.over || G.isModalOpen()) return;
+                var i = r * 9 + c;
+                sel = (sel === i) ? -1 : i;
+                render();
+            }
+
+            function digit(d) {
+                if (!st || st.over || sel < 0 || st.puzzle[sel]) return;
+                if (notesMode) {
+                    if (st.values[sel]) return;
+                    snapshot();
+                    st.notes[sel] ^= (1 << d);
+                    save();
+                    render();
+                    return;
+                }
+                setValue(sel, d);
+            }
+
+            function erase() {
+                if (!st || st.over || sel < 0 || st.puzzle[sel]) return;
+                if (!st.values[sel] && !st.notes[sel]) return;
+                snapshot();
+                st.values[sel] = 0;
+                st.notes[sel] = 0;
+                save();
+                render();
+            }
+
+            function toggleNotes() {
+                if (!st || st.over) return;
+                notesMode = !notesMode;
+                renderPad();
+                renderStatus();
+            }
+
+            function undo() {
+                if (!st || st.over || !history.length) return;
+                var h = history.pop();
+                st.values = h.values;
+                st.notes = h.notes;
+                wrong = {};
+                save();
+                render();
+            }
+
+            function hint() {
+                if (!st || st.over) return;
+                var target = -1;
+                if (sel >= 0 && !st.puzzle[sel] && st.values[sel] !== st.solution[sel]) target = sel;
+                if (target < 0) {
+                    for (var i = 0; i < 81; i++) {
+                        if (st.values[i] !== st.solution[i]) {
+                            target = i;
+                            break;
+                        }
+                    }
+                }
+                if (target < 0) return;
+                snapshot();
+                st.hints++;
+                st.values[target] = st.solution[target];
+                st.notes[target] = 0;
+                var peers = S.PEERS[target];
+                for (var p = 0; p < peers.length; p++) st.notes[peers[p]] &= ~(1 << st.solution[target]);
+                sel = target;
+                afterChange();
+            }
+
+            function check() {
+                if (!st || st.over) return;
+                wrong = {};
+                var n = 0;
+                for (var i = 0; i < 81; i++) {
+                    if (st.values[i] && st.values[i] !== st.solution[i]) {
+                        wrong[i] = true;
+                        n++;
+                    }
+                }
+                st.checks = (st.checks || 0) + 1;
+                render();
+                G.setText('gm-status', n ? t('games.sd_check_wrong', { n: n }) : t('games.sd_check_ok'));
+            }
+
+            function startGame(cfg) {
+                var g = S.newGame(SudokuBank, cfg.level);
+                var notes = [];
+                for (var i = 0; i < 81; i++) notes.push(0);
+                st = { level: cfg.level, puzzle: g.puzzle, solution: g.solution, values: g.puzzle.slice(), notes: notes, hints: 0, checks: 0, elapsed: 0, over: false };
+                G.setPrefs(ID, cfg);
+                G.addStat(ID, cfg.level, 'played');
+                history = [];
+                wrong = {};
+                sel = -1;
+                notesMode = false;
+                clock = new G.Clock(0);
+                clock.start();
+                save();
+                render();
+            }
+
+            function openSetup(cancelable) {
+                var p = G.getPrefs(ID, { level: 'easy' });
+                var lv = [];
+                for (var i = 0; i < LEVELS.length; i++) lv.push({ v: LEVELS[i], label: levelLabel(LEVELS[i]) });
+                G.openSetup({
+                    title: t('games.sd_title'),
+                    cancelable: cancelable && !!st,
+                    values: p,
+                    groups: [{ id: 'level', label: t('games.setup_level'), options: lv }],
+                    extraBody: function () {
+                        return '<div class="gm-setup-note">' + t('games.sd_setup_note') + '</div>';
+                    },
+                    onStart: startGame
+                });
+            }
+
+            function showInfo() {
+                var lv = [];
+                for (var i = 0; i < LEVELS.length; i++) lv.push({ bucket: LEVELS[i], label: levelLabel(LEVELS[i]) });
+                var cur = st && !st.over ? '<div class="gm-stats-note">' + t('games.elapsed_now', { time: G.formatTime(clock ? clock.seconds() : st.elapsed) }) + '</div>' : '';
+                G.openModal({
+                    title: t('games.stats_title'),
+                    body: cur + G.puzzleStatsHtml(ID, lv) + '<div class="gm-rules">' + t('games.sd_rules') + '</div>'
+                });
+            }
+
+            function layout() {
+                if (view) view.layout(G.fitCell(9, 9, { extraPx: 4, maxCell: 90 }));
+                if (st) render();
+            }
+
+            function init() {
+                view = new G.GridView(G.byId('gm-board'), {
+                    rows: 9, cols: 9, kind: 'square', className: 'gm-sudoku',
+                    cellBase: function (r, c) {
+                        var cl = [];
+                        if (c === 2 || c === 5) cl.push('sd-bR');
+                        if (r === 2 || r === 5) cl.push('sd-bB');
+                        return cl.join(' ');
+                    }
+                });
+                view.onTap = tap;
+                layout();
+                G.onResize(layout);
+                if (window.ChessI18n) ChessI18n.onChange(function () { if (st) renderStatus(); });
+                G.onLeave(function () {
+                    if (clock && st && !st.over) {
+                        clock.stop();
+                        save();
+                    }
+                });
+                G.onReturn(function () {
+                    if (clock && st && !st.over) clock.start();
+                });
+
+                var saved = G.loadGame(ID);
+                if (saved && saved.values && !saved.over) {
+                    st = saved;
+                    clock = new G.Clock(st.elapsed || 0);
+                    clock.start();
+                    render();
+                } else {
+                    G.setText('gm-status', t('games.status_choose'));
+                    openSetup(false);
+                }
+            }
+
+            return {
+                init: init,
+                digit: digit,
+                erase: erase,
+                toggleNotes: toggleNotes,
+                undo: undo,
+                hint: hint,
+                check: check,
+                openSetup: openSetup,
+                showInfo: showInfo
+            };
+        })();
+
+        EinkGames.boot('sudoku.html', App.init);
+    </script>
+</body>
+
+</html>

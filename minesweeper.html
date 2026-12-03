@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="Minesweeper for Kindle & E-ink - dig and flag mode for touch screens. EinkChess">
+    <title>Minesweeper - EinkChess</title>
+    <link rel="stylesheet" href="css/einkchess.css?v=65">
+    <link rel="stylesheet" href="css/games.css?v=1">
+    <link rel="canonical" href="https://einkchess.fun/minesweeper.html">
+</head>
+
+<body>
+    <div class="app-container">
+        <div class="header">
+            <div class="header-top">
+                <a href="index.html" class="header-logo" data-i18n="header.logo">EinkChess</a>
+                <div class="header-center" data-i18n="games.ms_title">Minesweeper</div>
+                <div class="header-actions">
+                    <button class="btn btn-sm btn-lang-toggle" onclick="ChessI18n.toggleLang()">EN</button>
+                    <a href="index.html" class="btn btn-sm" data-i18n="header.menu">Menu</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="gm-board-wrap" id="gm-board"></div>
+
+        <div class="gm-status" id="gm-status">&nbsp;</div>
+
+        <div class="gm-actions" id="gm-actions">
+            <div class="gm-actions-row">
+                <div class="gm-actions-cell"><button class="btn gm-toggle-on" id="btn-dig" onclick="App.setMode('dig')" data-i18n="games.ms_btn_dig">Dig</button></div>
+                <div class="gm-actions-cell"><button class="btn" id="btn-flag" onclick="App.setMode('flag')" data-i18n="games.ms_btn_flag">Flag</button></div>
+                <div class="gm-actions-cell"><button class="btn" onclick="App.showInfo()" data-i18n="games.btn_stats">Stats</button></div>
+                <div class="gm-actions-cell"><button class="btn btn-primary" onclick="App.openSetup(true)" data-i18n="game.btn_new_game">New Game</button></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/chess-storage.js?v=32"></script>
+    <script src="js/chess-i18n.js?v=56"></script>
+    <script src="js/games-i18n.js?v=1"></script>
+    <script src="js/chess-backend.js?v=12"></script>
+    <script src="js/games-common.js?v=1"></script>
+    <script src="js/game-minesweeper.js?v=1"></script>
+    <script>
+        var App = (function () {
+            var G = EinkGames;
+            var M = Minesweeper;
+            var t = G.t;
+            var ID = 'minesweeper';
+            var LEVELS = ['easy', 'medium', 'hard'];
+
+            /* st: { level, board (Minesweeper state), elapsed, over, won } */
+            var st = null;
+            var view = null;
+            var mode = 'dig';
+            var clock = null;
+
+            var WRONG_SVG = '<svg class="gm-svg" viewBox="0 0 100 100" width="60%" height="60%"><path d="M20 20 L80 80 M80 20 L20 80" stroke="#000" stroke-width="12"/></svg>';
+
+            function levelLabel(l) {
+                var c = M.LEVELS[l];
+                return t('games.ms_level_' + l) + ' <span class="home-game-tag">' + c.cols + '×' + c.rows + ' · ' + c.mines + '</span>';
+            }
+
+            function levelShort(l) {
+                return t('games.ms_level_' + l);
+            }
+
+            function render() {
+                var b = st.board;
+                var lost = b.boom >= 0;
+                for (var i = 0; i < b.mine.length; i++) {
+                    var r = (i / b.cols) | 0;
+                    var c = i % b.cols;
+                    var html = '';
+                    var cls = '';
+                    if (b.open[i]) {
+                        cls = 'ms-open';
+                        if (b.mine[i]) {
+                            cls = i === b.boom ? 'ms-boom' : 'ms-open';
+                            html = G.SVG.mine(i === b.boom ? '#ffffff' : '#000000');
+                        } else {
+                            var n = M.count(b, i);
+                            html = n ? String(n) : '';
+                        }
+                    } else if (b.flag[i]) {
+                        if (lost && !b.mine[i]) {
+                            cls = 'ms-wrong';
+                            html = WRONG_SVG;
+                        } else {
+                            html = G.SVG.flag;
+                        }
+                    } else if (lost && b.mine[i]) {
+                        cls = 'ms-open';
+                        html = G.SVG.mine('#000000');
+                    }
+                    view.set(r, c, html, cls);
+                }
+                renderStatus();
+            }
+
+            function renderStatus() {
+                var b = st.board;
+                var txt;
+                if (st.over) {
+                    txt = st.won ? t('games.ms_won', { time: G.formatTime(st.elapsed) }) : t('games.ms_lost');
+                } else {
+                    txt = t('games.ms_mines_left', { n: b.mines - M.flagCount(b) }) +
+                        ' <span class="gm-sub">· ' + (mode === 'dig' ? t('games.ms_mode_dig') : t('games.ms_mode_flag')) + '</span>';
+                }
+                G.setText('gm-status', txt + ' <span class="gm-sub">· ' + levelShort(st.level) + '</span>');
+                var d = G.byId('btn-dig');
+                var f = G.byId('btn-flag');
+                var dc = 'btn' + (mode === 'dig' ? ' gm-toggle-on' : '');
+                var fc = 'btn' + (mode === 'flag' ? ' gm-toggle-on' : '');
+                if (d.className !== dc) d.className = dc;
+                if (f.className !== fc) f.className = fc;
+            }
+
+            function save() {
+                if (!st) return;
+                if (clock) st.elapsed = clock.seconds();
+                G.saveGame(ID, st);
+            }
+
+            function finish(won) {
+                clock.stop();
+                st.elapsed = clock.seconds();
+                st.over = true;
+                st.won = won;
+                var b = st.board;
+                var record = false;
+                if (won) {
+                    // auto-flag remaining mines
+                    for (var i = 0; i < b.mine.length; i++) if (b.mine[i]) b.flag[i] = 1;
+                    G.addStat(ID, st.level, 'won');
+                    record = G.addBest(ID, st.level, 'best', Math.round(st.elapsed));
+                }
+                G.saveGame(ID, st);
+                render();
+                var body = '<div class="gm-result-big">' + (won ? t('games.ms_won_title') : t('games.ms_lost_title')) + '</div>';
+                if (won) {
+                    body += '<div class="gm-rules">' + t('games.ms_won', { time: G.formatTime(st.elapsed) }) +
+                        (record ? '<br><strong>★ ' + t('games.new_record') + '</strong>' : '') + '</div>';
+                }
+                G.openModal({
+                    title: t('games.game_over_title'),
+                    body: body,
+                    buttons: [
+                        { label: t('donate.btn_close') },
+                        { label: t('games.btn_play_again'), primary: true, onClick: function () { startGame({ level: st.level }); } }
+                    ]
+                });
+            }
+
+            function tap(r, c) {
+                if (!st || st.over || G.isModalOpen()) return;
+                var b = st.board;
+                var i = r * b.cols + c;
+                var res = null;
+                if (b.open[i]) {
+                    res = M.chord(b, i);
+                } else if (mode === 'flag') {
+                    if (!M.toggleFlag(b, i)) return;
+                } else {
+                    if (b.flag[i]) return;
+                    var first = !b.placed;
+                    res = M.reveal(b, i);
+                    if (first) {
+                        G.addStat(ID, st.level, 'played');
+                        clock.start();
+                    }
+                }
+                if (res && res.boom) {
+                    finish(false);
+                    return;
+                }
+                if (M.isWon(b)) {
+                    finish(true);
+                    return;
+                }
+                save();
+                render();
+            }
+
+            function setMode(m) {
+                mode = m;
+                if (st) renderStatus();
+            }
+
+            function buildView() {
+                view = new G.GridView(G.byId('gm-board'), { rows: st.board.rows, cols: st.board.cols, kind: 'square', className: 'gm-mines' });
+                view.onTap = tap;
+                layout();
+            }
+
+            function layout() {
+                if (view) view.layout(G.fitCell(view.cols, view.rows, { extraPx: 4, maxCell: 80 }));
+            }
+
+            function startGame(cfg) {
+                var L = M.LEVELS[cfg.level] || M.LEVELS.easy;
+                var needView = !st || !view || view.rows !== L.rows || view.cols !== L.cols;
+                st = { level: cfg.level, board: M.create(L.rows, L.cols, L.mines), elapsed: 0, over: false, won: false };
+                G.setPrefs(ID, cfg);
+                mode = 'dig';
+                clock = new G.Clock(0); // starts on the first dig
+                if (needView) buildView();
+                save();
+                render();
+            }
+
+            function openSetup(cancelable) {
+                var p = G.getPrefs(ID, { level: 'easy' });
+                var lv = [];
+                for (var i = 0; i < LEVELS.length; i++) lv.push({ v: LEVELS[i], label: levelLabel(LEVELS[i]) });
+                G.openSetup({
+                    title: t('games.ms_title'),
+                    cancelable: cancelable && !!st,
+                    values: p,
+                    groups: [{ id: 'level', label: t('games.setup_level'), options: lv }],
+                    extraBody: function () {
+                        return '<div class="gm-setup-note">' + t('games.ms_setup_note') + '</div>';
+                    },
+                    onStart: startGame
+                });
+            }
+
+            function showInfo() {
+                var lv = [];
+                for (var i = 0; i < LEVELS.length; i++) lv.push({ bucket: LEVELS[i], label: levelShort(LEVELS[i]) });
+                G.openModal({
+                    title: t('games.stats_title'),
+                    body: G.puzzleStatsHtml(ID, lv) + '<div class="gm-rules">' + t('games.ms_rules') + '</div>'
+                });
+            }
+
+            function init() {
+                G.onResize(layout);
+                if (window.ChessI18n) ChessI18n.onChange(function () { if (st) renderStatus(); });
+                G.onLeave(function () {
+                    if (clock && st && !st.over) {
+                        clock.stop();
+                        save();
+                    }
+                });
+                G.onReturn(function () {
+                    if (clock && st && !st.over && st.board.placed) clock.start();
+                });
+
+                var saved = G.loadGame(ID);
+                if (saved && saved.board && !saved.over) {
+                    st = saved;
+                    clock = new G.Clock(st.elapsed || 0);
+                    if (st.board.placed) clock.start();
+                    buildView();
+                    render();
+                } else {
+                    st = { level: 'easy', board: M.create(9, 9, 10), elapsed: 0, over: false, won: false };
+                    buildView();
+                    render();
+                    st = null;
+                    G.setText('gm-status', t('games.status_choose'));
+                    openSetup(false);
+                }
+            }
+
+            return {
+                init: init,
+                setMode: setMode,
+                openSetup: openSetup,
+                showInfo: showInfo
+            };
+        })();
+
+        EinkGames.boot('minesweeper.html', App.init);
+    </script>
+</body>
+
+</html>

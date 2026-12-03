@@ -66,7 +66,13 @@ var PAGES = [
   { loc: '/play-bot-v2.html', file: 'play-bot-v2.html', changefreq: 'weekly', priority: '0.9' },
   { loc: '/puzzles.html', file: 'puzzles.html', changefreq: 'weekly', priority: '0.9' },
   { loc: '/analysis.html', file: 'analysis.html', changefreq: 'monthly', priority: '0.7' },
-  { loc: '/stats.html', file: 'stats.html', changefreq: 'monthly', priority: '0.5' }
+  { loc: '/stats.html', file: 'stats.html', changefreq: 'monthly', priority: '0.5' },
+  { loc: '/xiangqi.html', file: 'xiangqi.html', changefreq: 'monthly', priority: '0.8' },
+  { loc: '/caro.html', file: 'caro.html', changefreq: 'monthly', priority: '0.8' },
+  { loc: '/go.html', file: 'go.html', changefreq: 'monthly', priority: '0.8' },
+  { loc: '/sudoku.html', file: 'sudoku.html', changefreq: 'monthly', priority: '0.8' },
+  { loc: '/minesweeper.html', file: 'minesweeper.html', changefreq: 'monthly', priority: '0.7' },
+  { loc: '/tictactoe.html', file: 'tictactoe.html', changefreq: 'monthly', priority: '0.6' }
 ];
 
 var entries = PAGES.filter(function (page) {

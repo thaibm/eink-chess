@@ -45,6 +45,11 @@
   - **Anti-Cheat & State Persistence:** In-progress puzzles automatically persist to prevent cheating or skipping without penalty on page reload.
   - **Puzzle Meta & Player Stats Modal:** Quick view of puzzle rating, player side, level progress bar, current streak, and best streak. Tactical themes are revealed upon puzzle completion.
 
+- **More Games (E-ink optimized, vs Computer or 2 players on one device):**
+  - **Xiangqi** (Chinese chess, SVG pieces that render without CJK fonts, 5 bot levels), **Caro / Gomoku** (13×13 or 15×15, free-five or Vietnamese "blocked ends" rule, 4 bot levels), **Go** (9×9 / 13×13, area scoring with dead-stone marking, Monte-Carlo bot), **Tic-tac-toe** (perfect Hard bot).
+  - **Sudoku** (3 levels, notes, check, hints, instant puzzles from a pre-generated bank) and **Minesweeper** (3 levels, safe first dig, Dig/Flag mode instead of long-press).
+  - Auto-save & resume, local win/loss and best-time stats, no running clocks or animations.
+
 - **Multi-Language Support (i18n):**
   - Instant toggle between **English (EN - Default)** and **Tiếng Việt (VI)** directly from the persistent header without losing game progress.
 
@@ -97,6 +102,11 @@
   - **Hành động tương tác:** **Gợi ý (Hint)** có popup xác nhận trừ điểm, **Bỏ qua (Skip)** có xác nhận trừ điểm, và **Tiếp theo (Next)**.
   - **Chống gian lận & Lưu trạng thái:** Tự động lưu trạng thái câu đố đang giải để chống reload đổi câu đố hay xóa lỗi sai.
   - **Modal Thông tin Thế cờ & Thống kê:** Hiển thị ELO thế cờ, bên cầm quân, thanh tiến trình cấp độ, chuỗi hiện tại và kỷ lục. Chủ đề đòn thế (Themes) hiển thị khi giải xong câu đố.
+
+- **Trò chơi khác (tối ưu E-ink, đấu Máy hoặc 2 người chung 1 máy):**
+  - **Cờ Tướng** (quân SVG hiển thị được cả trên Kindle không có font chữ Hán, 5 cấp Bot), **Cờ Caro** (13×13 / 15×15, luật 5 con tự do hoặc chặn 2 đầu, 4 cấp Bot), **Cờ Vây** (9×9 / 13×13, tính điểm diện tích, đánh dấu quân chết, Bot Monte-Carlo), **Tic-tac-toe** (cấp Khó chơi hoàn hảo).
+  - **Sudoku** (3 cấp, ghi chú, kiểm tra, gợi ý, đề tải tức thì từ kho sinh sẵn) và **Dò mìn** (3 cấp, lần đào đầu luôn an toàn, nút Đào/Cắm cờ thay cho nhấn giữ).
+  - Tự lưu & tiếp tục ván, thống kê thắng/thua và kỷ lục thời gian (local), không đồng hồ chạy, không animation.
 
 - **Đa Ngôn Ngữ Song Ngữ (i18n):**
   - Chuyển đổi tức thì giữa **Tiếng Anh (EN - Mặc định)** và **Tiếng Việt (VI)** trên Persistent Header mà không làm mất trạng thái ván cờ.

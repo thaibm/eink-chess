@@ -45,11 +45,12 @@
 - Cần có khoảng cách (margin/padding) hợp lý giữa các nút bấm để tránh chạm nhầm, do màn hình E-ink có độ trễ cảm ứng và phản hồi hiển thị chậm.
 
 ### 2.5. Bố cục Trang chủ (Home Screen 3-Section Balanced Layout)
-- Trang chủ hiển thị trực quan 3 thẻ chức năng chính:
+- Trang chủ hiển thị trực quan 3 thẻ chức năng chính + 1 thẻ "Trò chơi khác":
   1. **Chơi với Máy (Bot AI)**: Tomitank / Minimax offline, hiển thị ELO Bot tương ứng.
   2. **Giải Đố Cờ Thế (Puzzles)**: Tải động bài tập chiến thuật thích ứng, hiển thị ELO Puzzle tương ứng.
   3. **Cài Đặt & Thống Kê (Settings & Traffic)**: Tùy chỉnh giao diện quân cờ, chế độ Undo, và xem báo cáo lưu lượng truy cập thực tế (`stats.html`).
-- **Tỉ lệ phân bổ:** Mỗi khối chế độ chiếm xấp xỉ ~30% không gian dọc màn hình (`min-height: 25-28vh`), tăng kích thước chữ (Title 16-17px, Desc 14px, Button 15px) và touch target (nút bấm chính min 44px) giúp người dùng Kindle dễ nhìn và chạm chính xác tuyệt đối mà không cần cuộn trang.
+  4. **Trò chơi khác (More Games)**: Lưới nút 3×2 (mỗi nút ≥44px) dẫn tới Cờ Tướng, Cờ Caro, Cờ Vây, Tic-tac-toe, Sudoku, Dò mìn (xem mục 4.4). Thẻ này không co giãn (`flex: none`); `css/games.css` giảm `min-height` 3 thẻ còn lại xuống `17vh` để cả 4 thẻ vừa 1 màn hình không cuộn.
+- **Tỉ lệ phân bổ:** Mỗi khối chế độ chiếm xấp xỉ ~20-25% không gian dọc màn hình (`min-height: 17vh` khi có thẻ Trò chơi khác), tăng kích thước chữ (Title 16-17px, Desc 14px, Button 15px) và touch target (nút bấm chính min 44px) giúp người dùng Kindle dễ nhìn và chạm chính xác tuyệt đối mà không cần cuộn trang.
 - **Chân trang (Footer):** Hiển thị thông tin ghi nhận "Powered by sendwebtokindle.xyz" (`https://sendwebtokindle.xyz`) có hỗ trợ đa ngôn ngữ (`footer.powered_by`).
 
 ---
@@ -297,6 +298,56 @@
   - `Away`: Không tương tác từ 30s đến 2 phút.
   - `Left`: Đã bấm Rời phòng hoặc mất kết nối quá 2 phút.
 
+### 4.4. Trò chơi khác (Mini Games: Cờ Tướng, Cờ Caro, Cờ Vây, Tic-tac-toe, Sudoku, Dò mìn)
+
+Mỗi trò chơi là **một trang HTML riêng** trong EinkChess, dùng chung header, `css/einkchess.css`, `css/games.css`, hệ thống i18n VI/EN và quy trình build. Truy cập từ thẻ **"Trò chơi khác / More Games"** trên Trang chủ (lưới nút 3×2).
+
+#### A. Kiến trúc chung
+| Thành phần | Tệp | Vai trò |
+|---|---|---|
+| Tiện ích dùng chung | `js/games-common.js` (`EinkGames`) | `GridView` (lưới ô định vị tuyệt đối bằng px, **Incremental DOM patching**: chỉ cập nhật ô có HTML/class thay đổi), fast touch input (touchstart/mousedown, throttle 120ms, bỏ click trễ 700ms — giống `chess-board.js`), modal dùng chung (form cấu hình, kết thúc ván, thống kê), lưu ván & thống kê `localStorage`, `Clock` đếm thời gian hoạt động, tự co giãn bàn (`fitCell`) theo viewport không cuộn trang. |
+| Từ điển | `js/games-i18n.js` | Chuỗi VI/EN cho game + thẻ Trang chủ, gộp vào `ChessI18n` qua hàm mới `ChessI18n.extend({vi, en})`. Phải nạp **sau** `chess-i18n.js`. |
+| CSS | `css/games.css` | Kiểu bàn/ô, trạng thái chọn (`outline` liền), nước vừa đi (`outline` nét đứt), ô thắng (nền đen chữ trắng), quân cờ vây/cờ tướng, bàn phím Sudoku, ô dò mìn. Không animation/transition/gradient. |
+| Engine thuần (test được bằng Node) | `js/game-tictactoe.js`, `js/game-caro.js`, `js/game-go.js`, `js/game-xiangqi.js`, `js/xiangqi-pieces.js`, `js/game-sudoku.js`, `js/game-sudoku-bank.js`, `js/game-minesweeper.js` | Luật chơi + AI, export qua `window.*` và `module.exports`. |
+| Trang | `xiangqi.html`, `caro.html`, `go.html`, `tictactoe.html`, `sudoku.html`, `minesweeper.html` | Bộ điều khiển UI (inline script ES5). |
+
+- **Chế độ (game đối kháng):** Đấu với Máy (chọn cấp độ + bên đi trước/sau) và 2 người chơi chung 1 máy (pass-and-play). Cấu hình gần nhất lưu ở `einkchess_game_<id>_prefs`.
+- **Lưu ván:** Mỗi nước đi lưu `einkchess_game_<id>_save` (danh sách nước đi / trạng thái lưới). Mở lại trang tự động tiếp tục ván dở; ván đã kết thúc thì mở form cấu hình.
+- **Thống kê (chỉ local, không gửi backend, không hiện trên `stats.html`):** `einkchess_game_<id>_stats` — game đối kháng: Thắng/Thua/Hòa theo từng cấp Bot + số ván 2 người; Sudoku/Dò mìn: Đã chơi / Hoàn thành / Thời gian nhanh nhất theo cấp độ. Nút **"Thống kê"** mở modal thống kê kèm luật chơi.
+- **Không có đồng hồ chạy trên màn hình** (tránh e-ink refresh mỗi giây). Thời gian được đo nền, tạm dừng khi ẩn trang, hiển thị khi hoàn thành.
+- **AI không chặn UI quá lâu:** luôn hiển thị "Máy đang suy nghĩ..." rồi mới tính (setTimeout); Cờ Vây chạy Monte-Carlo theo lát thời gian 120ms; Cờ Tướng giới hạn thời gian theo cấp.
+- **Ghi nhận truy cập:** mỗi trang gửi `ChessBackend.sendPing('pageview', '/<page>.html')`.
+
+#### B. Cờ Tướng (`xiangqi.html`)
+- Bàn 9×10 giao điểm vẽ bằng SVG (sông, cung Tướng có đường chéo); quân cờ là **SVG inline** với chữ Hán dạng path (trích từ font Noto Serif TC, SIL OFL 1.1) — hiển thị đúng trên Kindle không có font CJK. Quân Đỏ: nền trắng viền đen chữ đen; quân Đen: nền đen chữ trắng.
+- Luật đầy đủ: cung, sông, chân Mã, mắt Tượng, Pháo cần ngòi, **lộ mặt Tướng**. Bên hết nước hợp lệ thua (chiếu bí hoặc hết nước). Hòa: lặp 3 lần, 120 nước không ăn quân, hai bên không còn quân tấn công. (Chưa áp dụng luật cấm chiếu/đuổi dai.)
+- Tương tác: chạm chọn quân → chấm đen = nước đi, viền đứt = ăn quân; viền đôi = Tướng bị chiếu; nước vừa đi viền nét đứt. Nút: Đi lại, Đầu hàng, Xoay bàn, Thống kê, Ván mới.
+- AI: Alpha-beta + iterative deepening + quiescence + bảng chuyển vị Zobrist + MVV-LVA + killer moves + gia hạn khi chiếu. 5 cấp: Mới học (depth 1 + nhiễu), Dễ (depth 2 + nhiễu), Vừa (depth 3, ≤2s), Khó (≤3.5s), Cao thủ (≤6s). Chưa hiệu chỉnh ELO.
+
+#### C. Cờ Caro (`caro.html`)
+- Bàn 13×13 (mặc định, ô ≥44px trên Kindle 6") hoặc 15×15. X đi trước.
+- Luật thắng: **5 con tự do** (5+ liên tiếp) hoặc **Chặn 2 đầu** (hàng 5 bị quân đối phương chặn cả hai đầu không tính; mép bàn không tính là chặn).
+- AI đánh giá mẫu (pattern) 9 ô theo 4 hướng (5, 4 mở, 4 bị chặn, 3 mở…) + thưởng đòn đôi; 4 cấp: Dễ (top-6 ngẫu nhiên), Vừa, Khó (nhìn trước 2 ply, 8 ứng viên), Cao thủ (12 ứng viên). Luôn thắng ngay nếu có thể và (từ cấp Vừa) luôn chặn nước thắng của đối thủ.
+- Ô thắng tô nền đen; nước vừa đi viền đứt. Nút: Đi lại, Đầu hàng, Thống kê, Ván mới.
+
+#### D. Cờ Vây (`go.html`)
+- Bàn 9×9 (mặc định) hoặc 13×13, điểm sao. Quân Đen: tròn đặc; quân Trắng: tròn viền đen. Nước vừa đi có vòng nhỏ bên trong.
+- Luật: bắt quân, cấm tự sát, ko đơn giản; 2 lần bỏ lượt liên tiếp → giai đoạn đếm điểm: máy ước lượng quân chết bằng Monte-Carlo (quân chết viền đứt), người chơi chạm nhóm để đổi sống/chết, bấm **Xác nhận**. **Tính điểm diện tích (luật Trung Quốc), komi 7.5**. Lãnh thổ hiển thị bằng ô vuông nhỏ.
+- AI: Dễ = heuristic (ăn quân, cứu quân bị atari, tránh tự atari, vị trí) + nhiễu; Vừa/Khó = flat Monte-Carlo UCB1 với prior heuristic (700 / 2500 playout, tối đa 4s / 9s), chạy theo lát thời gian; máy bỏ lượt khi đối thủ đã bỏ lượt và bỏ lượt không làm giảm tỉ lệ thắng; máy đầu hàng khi tỉ lệ thắng < 6% ở giữa/cuối ván.
+- Nút: Bỏ lượt / Xác nhận, Đi lại, Đầu hàng, Thống kê, Ván mới.
+
+#### E. Tic-tac-toe (`tictactoe.html`)
+- Bàn 3×3 ô lớn, X/O vẽ bằng SVG. AI: Dễ (ngẫu nhiên, 50% bắt nước thắng), Vừa (thắng/chặn + 50% minimax), Khó (minimax hoàn hảo — không thể thua). Nút "Chơi lại" đổi bên khi đấu máy.
+
+#### F. Sudoku (`sudoku.html`)
+- 3 cấp (Dễ/Vừa/Khó). Kho đề **sinh sẵn** bởi `scripts/build-sudoku-bank.js` (`npm run sudoku:bank`) → `js/game-sudoku-bank.js` (60 đề/cấp, nghiệm duy nhất; Dễ ≥36 gợi ý & giải được bằng single; Vừa 28–34 gợi ý & giải được bằng single; Khó ≤30 gợi ý & cần kỹ thuật nâng cao). Khi chơi, đề được biến đổi ngẫu nhiên (đổi nhãn số, hoán vị hàng/cột trong dải, hoán vị dải, chuyển vị) → hàng triệu biến thể, tải tức thì trên Kindle.
+- Nhập: chạm ô → chạm số (bàn phím 2 hàng 1–5, 6–9 + Xóa). Chế độ **Ghi chú** (số nháp 3×3 trong ô; tự xóa ghi chú ở ô liên quan khi điền số). Ô trùng số: nền đen; **Kiểm tra**: tô xám ô sai; **Gợi ý**: điền đáp án ô đang chọn (hoặc ô đầu tiên chưa đúng). Số đã điền đủ 9 lần được làm mờ trên bàn phím. Ô cùng số với ô đang chọn được gạch chân.
+- Kỷ lục thời gian chỉ tính khi không dùng gợi ý.
+
+#### G. Dò mìn (`minesweeper.html`)
+- 3 cấp: Dễ 9×9 (10 mìn), Vừa 11×12 (22 mìn), Khó 11×14 (32 mìn) — vừa màn hình Kindle 6" với ô ≥44px.
+- Lần đào đầu tiên luôn an toàn (mìn đặt sau lần chạm đầu, chừa vùng 3×3). Hai nút chế độ **Đào / Cắm cờ** (thay cho nhấn giữ). Chạm vào số đã đủ cờ để mở nhanh các ô xung quanh (chord). Ô chưa mở màu xám `#b0b0b0`, ô đã mở trắng, số in đậm đen; thua: hiện toàn bộ mìn, mìn nổ nền đen, cờ sai gạch chéo.
+
 ---
 
 ## 5. HỆ THỐNG ĐA NGÔN NGỮ, LƯU TRỮ & QUOTA (I18N, STORAGE & MONETIZATION)
@@ -307,6 +358,7 @@
   - Mặc định khởi tạo giao diện tiếng Anh (`en`).
   - Cho phép người dùng chuyển đổi thủ công tại Persistent Header (`[VI | EN]`) và lưu vào `localStorage` (`einkchess_lang`).
   - Sử dụng từ điển JavaScript thuần (Object literal) dung lượng cực nhẹ (~5KB), không dùng thư viện ngoài.
+  - Từ điển bổ sung có thể gộp vào qua `ChessI18n.extend({ vi: {...}, en: {...} })` (dùng cho `js/games-i18n.js`).
 
 ### 5.2. Quản lý lưu trữ LocalStorage
 - Mọi thao tác đều được bọc trong `try / catch` an toàn.
@@ -323,6 +375,7 @@
   - `einkchess_quota`: Object lưu trữ số lượt chơi đã dùng trong ngày (`{ date: 'YYYY-MM-DD', bot_cloud: 0, puzzle: 0, pvp: 0 }`).
   - `einkchess_default_bot_lvl`: Cấu hình độ khó của Bot AI được chọn gần nhất (Mặc định: 1).
   - `einkchess_default_side`: Bên cầm quân được chọn gần nhất (Trắng `w` / Đen `b`, mặc định: `w`).
+  - `einkchess_game_<id>_save` / `_prefs` / `_stats` (`<id>` = `xiangqi`, `caro`, `go`, `tictactoe`, `sudoku`, `minesweeper`): ván đang chơi dở, cấu hình gần nhất và thống kê local của từng Mini Game (mục 4.4).
 
 ### 5.3. Tracking Active Users & Trang Thống Kê (DAU / MAU / Realtime)
 - **Mục tiêu:** Đếm người dùng thực tế và phân tích lưu lượng mà không gây nặng máy Kindle.
@@ -393,7 +446,7 @@
 | Tệp | Vai trò |
 |---|---|
 | `robots.txt` | Quy tắc crawl + `Content-Signal` + trỏ tới sitemap. Chặn 2 trang legacy `chess-old.html`, `puzzles-old.html` để tránh trùng lặp nội dung. |
-| `sitemap.xml` | 5 URL chuẩn tắc (home, play-bot-v2, puzzles, analysis, stats). |
+| `sitemap.xml` | 11 URL chuẩn tắc (home, play-bot-v2, puzzles, analysis, stats, xiangqi, caro, go, sudoku, minesweeper, tictactoe). |
 | `.well-known/api-catalog` | Danh mục API theo RFC 9727, kiểu `application/linkset+json`. |
 | `.well-known/ai-catalog.json` | Manifest ARD mô tả năng lực site, mỗi entry có `representativeQueries` để registry tạo embedding. |
 | `.well-known/agent-skills/index.json` | Chỉ mục Agent Skills Discovery v0.2.0, kèm digest `sha256` từng skill. |
@@ -511,3 +564,10 @@
 - Xây dựng `play-friend.html` và `js/chess-pvp.js`: Tạo phòng mã 6 ký tự, kết nối đồng bộ nước đi bằng polling 8s, nút Đầu hàng / Xin hòa (Chưa Quota 3 trận/ngày).
 - Kiểm tra toàn diện tương thích ES5, tối ưu tốc độ phản hồi trên thiết bị Kindle thực tế.
 
+### Phase 7 — Mini Games (Cờ Tướng, Cờ Caro, Cờ Vây, Tic-tac-toe, Sudoku, Dò mìn)
+- [x] `js/games-common.js`, `js/games-i18n.js`, `css/games.css` + `ChessI18n.extend()`.
+- [x] Engine & AI: `js/game-xiangqi.js` (+ `js/xiangqi-pieces.js`), `js/game-caro.js`, `js/game-go.js`, `js/game-tictactoe.js`, `js/game-sudoku.js` (+ `js/game-sudoku-bank.js`, `scripts/build-sudoku-bank.js`), `js/game-minesweeper.js`.
+- [x] Trang: `xiangqi.html`, `caro.html`, `go.html`, `tictactoe.html`, `sudoku.html`, `minesweeper.html`; thẻ "Trò chơi khác" trên `index.html`; thêm vào `scripts/build.js` và sitemap (`scripts/build-seo.js`).
+- [ ] Unit test Jest cho các engine (`tests/games-*.test.js`).
+- [ ] Bản Markdown `md/*.md` cho các trang game (Agent Discovery) & kiểm thử trên Kindle thật (tốc độ AI Cờ Vây / Cờ Tướng).
+- [ ] Hiệu chỉnh ELO cho Bot Cờ Tướng (tương tự mục 13 AGENTS.md cho cờ vua).
