@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="Caro (Gomoku, five in a row) for Kindle & E-ink - play vs bot or a friend. EinkChess">
+    <title>Caro - EinkChess</title>
+    <link rel="stylesheet" href="css/einkchess.css?v=66">
+    <link rel="stylesheet" href="css/games.css?v=1">
+    <link rel="canonical" href="https://einkchess.fun/caro.html">
+</head>
+
+<body>
+    <div class="app-container">
+        <div class="header">
+            <div class="header-top">
+                <a href="index.html" class="header-logo" data-i18n="header.logo">EinkChess</a>
+                <div class="header-center" data-i18n="games.caro_title">Caro</div>
+                <div class="header-actions">
+                    <button class="btn btn-sm btn-lang-toggle" onclick="ChessI18n.toggleLang()">EN</button>
+                    <a href="index.html" class="btn btn-sm" data-i18n="header.menu">Menu</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="gm-board-wrap" id="gm-board"></div>
+
+        <div class="gm-status" id="gm-status">&nbsp;</div>
+
+        <div class="gm-actions" id="gm-actions">
+            <div class="gm-actions-row">
+                <div class="gm-actions-cell"><button class="btn" onclick="App.undo()" data-i18n="game.btn_undo">Undo</button></div>
+                <div class="gm-actions-cell"><button class="btn" onclick="App.resign()" data-i18n="game.btn_resign">Resign</button></div>
+                <div class="gm-actions-cell"><button class="btn" onclick="App.showInfo()" data-i18n="games.btn_stats">Stats</button></div>
+                <div class="gm-actions-cell"><button class="btn btn-primary" onclick="App.openSetup(true)" data-i18n="game.btn_new_game">New Game</button></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/chess-storage.js?v=41"></script>
+    <script src="js/chess-i18n.js?v=71"></script>
+    <script src="js/games-i18n.js?v=1"></script>
+    <script src="js/chess-backend.js?v=13"></script>
+    <script src="js/games-common.js?v=1"></script>
+    <script src="js/game-caro.js?v=1"></script>
+    <script>
+        var App = (function () {
+            var G = EinkGames;
+            var C = Caro;
+            var t = G.t;
+            var ID = 'caro';
+            var LEVELS = [1, 2, 3, 4];
+
+            // st: { mode, level, human (1=X first | 2=O), size, rule, moves:[idx], over, winner (1|2|0 draw), winCells, resigned }
+            var st = null;
+            var view = null;
+            var busy = false;
+
+            function levelLabel(l) {
+                return t('games.caro_level_' + l);
+            }
+
+            function sideName(p) {
+                return p === 1 ? 'X' : 'O';
+            }
+
+            function boardOf() {
+                var b = C.createBoard(st.size);
+                for (var i = 0; i < st.moves.length; i++) b[st.moves[i]] = (i % 2 === 0) ? 1 : 2;
+                return b;
+            }
+
+            function turn() {
+                return st.moves.length % 2 === 0 ? 1 : 2;
+            }
+
+            function isBotTurn() {
+                return st && st.mode === 'bot' && !st.over && turn() !== st.human;
+            }
+
+            function render() {
+                var b = boardOf();
+                var last = st.moves.length ? st.moves[st.moves.length - 1] : -1;
+                var win = {};
+                if (st.winCells) {
+                    for (var w = 0; w < st.winCells.length; w++) win[st.winCells[w][0] * st.size + st.winCells[w][1]] = 1;
+                }
+                for (var i = 0; i < b.length; i++) {
+                    var html = b[i] === 1 ? G.SVG.x(14) : (b[i] === 2 ? G.SVG.o(13) : '');
+                    var cls = win[i] ? 'gm-win' : (i === last ? 'gm-last' : '');
+                    view.set(Math.floor(i / st.size), i % st.size, html, cls);
+                }
+                renderStatus();
+            }
+
+            function renderStatus() {
+                var txt;
+                if (st.over) {
+                    if (st.winner === 0) txt = t('games.result_draw');
+                    else if (st.mode === 'bot') txt = st.winner === st.human ? t('games.result_you_win') : t('games.result_bot_wins');
+                    else txt = t('games.result_side_wins', { side: sideName(st.winner) });
+                    if (st.resigned) txt += ' <span class="gm-sub">(' + t('games.by_resign') + ')</span>';
+                } else if (busy) {
+                    txt = t('games.status_bot_thinking');
+                } else if (st.mode === 'bot') {
+                    txt = t('games.status_your_turn', { side: sideName(turn()) });
+                } else {
+                    txt = t('games.status_side_turn', { side: sideName(turn()) });
+                }
+                var info = (st.mode === 'bot' ? levelLabel(st.level) : t('games.mode_pvp')) + ' · ' + st.size + '×' + st.size +
+                    (st.rule === 'blocked' ? ' · ' + t('games.caro_rule_blocked_short') : '');
+                G.setText('gm-status', txt + ' <span class="gm-sub">· ' + info + '</span>');
+            }
+
+            function save() {
+                G.saveGame(ID, st);
+            }
+
+            function finish(winner, cells, resigned) {
+                st.over = true;
+                st.winner = winner;
+                st.winCells = cells || null;
+                st.resigned = !!resigned;
+                if (st.mode === 'bot') {
+                    var f = winner === 0 ? 'd' : (winner === st.human ? 'w' : 'l');
+                    G.addStat(ID, 'bot_' + st.level, f);
+                } else {
+                    G.addStat(ID, 'pvp', 'played');
+                }
+                busy = false;
+                save();
+                render();
+                G.openModal({
+                    title: t('games.game_over_title'),
+                    body: '<div class="gm-result-big">' + G.byId('gm-status').innerHTML + '</div>',
+                    buttons: [
+                        { label: t('donate.btn_close') },
+                        { label: t('game.btn_new_game'), primary: true, onClick: function () { openSetup(true); } }
+                    ]
+                });
+            }
+
+            function play(idx) {
+                st.moves.push(idx);
+                var b = boardOf();
+                var r = Math.floor(idx / st.size);
+                var c = idx % st.size;
+                var cells = C.checkWin(b, st.size, r, c, st.rule);
+                if (cells) {
+                    finish(b[idx], cells, false);
+                    return;
+                }
+                if (st.moves.length >= st.size * st.size) {
+                    finish(0, null, false);
+                    return;
+                }
+                save();
+                render();
+                if (isBotTurn()) botMove();
+            }
+
+            function botMove() {
+                busy = true;
+                renderStatus();
+                G.later(function () {
+                    if (!st || st.over) {
+                        busy = false;
+                        return;
+                    }
+                    var m = C.bestMove(boardOf(), st.size, turn(), st.level, st.rule);
+                    busy = false;
+                    if (m >= 0) play(m);
+                }, 120);
+            }
+
+            function tap(r, c) {
+                if (!st || st.over || busy || G.isModalOpen() || isBotTurn()) return;
+                var idx = r * st.size + c;
+                if (boardOf()[idx]) return;
+                play(idx);
+            }
+
+            function undo() {
+                if (!st || busy || st.over || !st.moves.length) return;
+                if (st.mode === 'bot') {
+                    st.moves.pop();
+                    while (st.moves.length && turn() !== st.human) st.moves.pop();
+                } else {
+                    st.moves.pop();
+                }
+                save();
+                render();
+                if (isBotTurn()) botMove();
+            }
+
+            function resign() {
+                if (!st || st.over || busy) return;
+                G.openModal({
+                    title: t('game.btn_resign'),
+                    body: t('games.confirm_resign'),
+                    buttons: [
+                        { label: t('game.btn_cancel') },
+                        {
+                            label: t('game.btn_resign'), primary: true, onClick: function () {
+                                var loser = st.mode === 'bot' ? st.human : turn();
+                                finish(loser === 1 ? 2 : 1, null, true);
+                            }
+                        }
+                    ]
+                });
+            }
+
+            function buildView() {
+                view = new G.GridView(G.byId('gm-board'), { rows: st.size, cols: st.size, kind: 'square', className: 'gm-caro' });
+                view.onTap = tap;
+                layout();
+            }
+
+            function layout() {
+                if (!view) return;
+                view.layout(G.fitCell(view.cols, view.rows, { extraPx: 4 }));
+            }
+
+            function startGame(cfg) {
+                var needView = !st || st.size !== cfg.size || !view;
+                st = { mode: cfg.mode, level: cfg.level, human: cfg.side, size: cfg.size, rule: cfg.rule, moves: [], over: false, winner: null, winCells: null };
+                G.setPrefs(ID, cfg);
+                if (needView) buildView();
+                save();
+                render();
+                if (isBotTurn()) botMove();
+            }
+
+            function openSetup(cancelable) {
+                var p = G.getPrefs(ID, { mode: 'bot', level: 2, side: 1, size: 13, rule: 'free' });
+                var lv = [];
+                for (var i = 0; i < LEVELS.length; i++) lv.push({ v: LEVELS[i], label: levelLabel(LEVELS[i]) });
+                G.openSetup({
+                    title: t('games.caro_title'),
+                    cancelable: cancelable && !!st,
+                    values: p,
+                    groups: [
+                        { id: 'mode', label: t('games.setup_mode'), options: [{ v: 'bot', label: t('games.mode_bot') }, { v: 'pvp', label: t('games.mode_pvp') }], perRow: 2 },
+                        { id: 'level', label: t('games.setup_level'), options: lv, perRow: 4, showIf: function (v) { return v.mode === 'bot'; } },
+                        { id: 'side', label: t('games.setup_side'), options: [{ v: 1, label: t('games.caro_side_x') }, { v: 2, label: t('games.caro_side_o') }], perRow: 2, showIf: function (v) { return v.mode === 'bot'; } },
+                        { id: 'size', label: t('games.setup_board_size'), options: [{ v: 13, label: '13 × 13' }, { v: 15, label: '15 × 15' }], perRow: 2 },
+                        { id: 'rule', label: t('games.caro_setup_rule'), options: [{ v: 'free', label: t('games.caro_rule_free') }, { v: 'blocked', label: t('games.caro_rule_blocked') }], perRow: 2 }
+                    ],
+                    extraBody: function () {
+                        return '<div class="gm-setup-note">' + t('games.caro_size_note') + '</div>';
+                    },
+                    onStart: startGame
+                });
+            }
+
+            function showInfo() {
+                var lv = [];
+                for (var i = 0; i < LEVELS.length; i++) lv.push({ bucket: 'bot_' + LEVELS[i], label: levelLabel(LEVELS[i]) });
+                G.openModal({
+                    title: t('games.stats_title'),
+                    body: G.botStatsHtml(ID, lv) + '<div class="gm-rules">' + t('games.caro_rules') + '</div>'
+                });
+            }
+
+            function init() {
+                G.onResize(layout);
+                if (window.ChessI18n) ChessI18n.onChange(function () { if (st) render(); });
+                var saved = G.loadGame(ID);
+                if (saved && saved.moves && !saved.over && saved.size) {
+                    st = saved;
+                    buildView();
+                    render();
+                    if (isBotTurn()) botMove();
+                } else {
+                    st = { size: 13, moves: [], over: true, mode: 'pvp' };
+                    buildView();
+                    st = null;
+                    G.setText('gm-status', t('games.status_choose'));
+                    openSetup(false);
+                }
+            }
+
+            return {
+                init: init,
+                undo: undo,
+                resign: resign,
+                openSetup: openSetup,
+                showInfo: showInfo
+            };
+        })();
+
+        EinkGames.boot('caro.html', App.init);
+    </script>
+</body>
+
+</html>

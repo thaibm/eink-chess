@@ -938,6 +938,19 @@
             return this.t(key, params);
         },
 
+        // Merge extra dictionaries ({vi: {...}, en: {...}}), e.g. js/games-i18n.js.
+        extend: function (dicts) {
+            if (!dicts) return;
+            for (var lang in dicts) {
+                if (!dicts.hasOwnProperty(lang)) continue;
+                if (!translations[lang]) translations[lang] = {};
+                var src = dicts[lang];
+                for (var key in src) {
+                    if (src.hasOwnProperty(key)) translations[lang][key] = src[key];
+                }
+            }
+        },
+
         applyTranslations: function (rootEl) {
             if (typeof document === 'undefined') return;
             var container = rootEl || document;

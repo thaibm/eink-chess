@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="Go (Weiqi / Baduk) 9x9 and 13x13 for Kindle & E-ink - play vs bot or a friend. EinkChess">
+    <title>Go - EinkChess</title>
+    <link rel="stylesheet" href="css/einkchess.css?v=66">
+    <link rel="stylesheet" href="css/games.css?v=1">
+    <link rel="canonical" href="https://einkchess.fun/go.html">
+</head>
+
+<body>
+    <div class="app-container">
+        <div class="header">
+            <div class="header-top">
+                <a href="index.html" class="header-logo" data-i18n="header.logo">EinkChess</a>
+                <div class="header-center" data-i18n="games.go_title">Go</div>
+                <div class="header-actions">
+                    <button class="btn btn-sm btn-lang-toggle" onclick="ChessI18n.toggleLang()">EN</button>
+                    <a href="index.html" class="btn btn-sm" data-i18n="header.menu">Menu</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="gm-board-wrap" id="gm-board"></div>
+
+        <div class="gm-status" id="gm-status">&nbsp;</div>
+
+        <div class="gm-actions" id="gm-actions">
+            <div class="gm-actions-row">
+                <div class="gm-actions-cell"><button class="btn" id="btn-pass" onclick="App.pass()" data-i18n="games.go_btn_pass">Pass</button></div>
+                <div class="gm-actions-cell"><button class="btn" onclick="App.undo()" data-i18n="game.btn_undo">Undo</button></div>
+                <div class="gm-actions-cell"><button class="btn" onclick="App.resign()" data-i18n="game.btn_resign">Resign</button></div>
+                <div class="gm-actions-cell"><button class="btn" onclick="App.showInfo()" data-i18n="games.btn_stats">Stats</button></div>
+                <div class="gm-actions-cell"><button class="btn btn-primary" onclick="App.openSetup(true)" data-i18n="game.btn_new_game">New Game</button></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/chess-storage.js?v=41"></script>
+    <script src="js/chess-i18n.js?v=71"></script>
+    <script src="js/games-i18n.js?v=1"></script>
+    <script src="js/chess-backend.js?v=13"></script>
+    <script src="js/games-common.js?v=1"></script>
+    <script src="js/game-go.js?v=2"></script>
+    <script>
+        var App = (function () {
+            var G = EinkGames;
+            var Go = GoGame;
+            var t = G.t;
+            var ID = 'go';
+            var LEVELS = [1, 2, 3];
+
+            /* st: { mode, level, human (1 black | 2 white), size, moves: [r*n+c | -1],
+                     phase: 'play' | 'scoring' | 'over', dead: {paddedPoint: true},
+                     result: { winner: 1|2, diff, resign } } */
+            var st = null;
+            var view = null;
+            var board = null; // Go.Board for st.moves
+            var busy = false;
+            var token = 0; // invalidates async bot work after new game / undo
+
+            function levelLabel(l) {
+                return t('games.go_level_' + l);
+            }
+
+            function colorName(c) {
+                return c === 1 ? t('games.go_black') : t('games.go_white');
+            }
+
+            function isBotTurn() {
+                return st && st.mode === 'bot' && st.phase === 'play' && board.toPlay !== st.human;
+            }
+
+            function rebuild() {
+                board = Go.replay(st.size, st.moves);
+            }
+
+            function background(cell) {
+                var n = view.rows;
+                var w = n * cell;
+                var half = cell / 2;
+                var end = w - half;
+                var s = '<svg width="' + w + '" height="' + w + '" viewBox="0 0 ' + w + ' ' + w + '"><path d="';
+                for (var i = 0; i < n; i++) {
+                    var pos = half + i * cell;
+                    s += 'M' + half + ' ' + pos + 'H' + end + 'M' + pos + ' ' + half + 'V' + end;
+                }
+                s += '" stroke="#000" stroke-width="1" fill="none"/>';
+                s += '<rect x="' + half + '" y="' + half + '" width="' + (end - half) + '" height="' + (end - half) + '" stroke="#000" stroke-width="2" fill="none"/>';
+                var stars = Go.starPoints(n);
+                for (var k = 0; k < stars.length; k++) {
+                    s += '<circle cx="' + (half + stars[k][1] * cell) + '" cy="' + (half + stars[k][0] * cell) + '" r="' + Math.max(3, Math.round(cell * 0.09)) + '" fill="#000"/>';
+                }
+                return s + '</svg>';
+            }
+
+            function render() {
+                var n = st.size;
+                var lastMove = st.moves.length ? st.moves[st.moves.length - 1] : -2;
+                var owner = null;
+                if (st.phase !== 'play') owner = board.score(st.dead).owner;
+                for (var r = 0; r < n; r++) {
+                    for (var c = 0; c < n; c++) {
+                        var p = board.pt(r, c);
+                        var v = board.b[p];
+                        var html = '';
+                        if (v === 1 || v === 2) {
+                            var cls = 'go-stone ' + (v === 1 ? 'go-b' : 'go-w') + (st.dead[p] ? ' go-dead' : '');
+                            html = '<span class="' + cls + '">' + ((r * n + c) === lastMove && st.phase === 'play' ? '<span class="go-mark"></span>' : '') + '</span>';
+                        } else if (owner && owner[p]) {
+                            html = '<span class="go-terr ' + (owner[p] === 1 ? 'go-terr-b' : 'go-terr-w') + '"></span>';
+                        }
+                        view.set(r, c, html, '');
+                    }
+                }
+                renderStatus();
+            }
+
+            function capsText() {
+                return t('games.go_captures', { b: board.caps[1], w: board.caps[2] });
+            }
+
+            function renderStatus() {
+                var txt;
+                var passBtn = G.byId('btn-pass');
+                if (st.phase === 'scoring') {
+                    var sc = board.score(st.dead);
+                    txt = t('games.go_scoring_hint') + ' <span class="gm-sub">· ' + t('games.go_score_line', { b: sc.black, w: sc.white }) + '</span>';
+                    passBtn.innerHTML = t('games.go_btn_confirm');
+                } else if (st.phase === 'over') {
+                    txt = resultText();
+                    passBtn.innerHTML = t('games.go_btn_pass');
+                } else {
+                    passBtn.innerHTML = t('games.go_btn_pass');
+                    if (busy) txt = t('games.status_bot_thinking');
+                    else if (st.mode === 'bot') txt = t('games.status_your_turn', { side: colorName(board.toPlay) });
+                    else txt = t('games.status_side_turn', { side: colorName(board.toPlay) });
+                    var lastWasPass = st.moves.length && st.moves[st.moves.length - 1] === Go.PASS;
+                    if (lastWasPass) txt += ' <span class="gm-sub">(' + t('games.go_opp_passed', { side: colorName(3 - board.toPlay) }) + ')</span>';
+                    txt += ' <span class="gm-sub">· ' + capsText() + '</span>';
+                }
+                G.setText('gm-status', txt);
+            }
+
+            function resultText() {
+                var res = st.result;
+                if (!res) return '';
+                var who;
+                if (st.mode === 'bot') who = res.winner === st.human ? t('games.result_you_win') : t('games.result_bot_wins');
+                else who = t('games.result_side_wins', { side: colorName(res.winner) });
+                var how = res.resign ? t('games.by_resign') : t('games.go_by_points', { pts: Math.abs(res.diff) });
+                return who + ' <span class="gm-sub">(' + how + ')</span>';
+            }
+
+            function save() {
+                G.saveGame(ID, st);
+            }
+
+            function finish(winner, diff, resign) {
+                st.phase = 'over';
+                st.result = { winner: winner, diff: diff, resign: !!resign };
+                busy = false;
+                token++;
+                if (st.mode === 'bot') G.addStat(ID, 'bot_' + st.level, winner === st.human ? 'w' : 'l');
+                else G.addStat(ID, 'pvp', 'played');
+                save();
+                render();
+                var body = '<div class="gm-result-big">' + resultText() + '</div>';
+                if (!resign) {
+                    var sc = board.score(st.dead);
+                    body += '<div class="gm-rules">' + t('games.go_score_detail', { b: sc.black, w: sc.white, komi: Go.KOMI }) + '</div>';
+                }
+                G.openModal({
+                    title: t('games.game_over_title'),
+                    body: body,
+                    buttons: [
+                        { label: t('donate.btn_close') },
+                        { label: t('game.btn_new_game'), primary: true, onClick: function () { openSetup(true); } }
+                    ]
+                });
+            }
+
+            function startScoring() {
+                st.phase = 'scoring';
+                st.dead = {};
+                busy = true;
+                G.setText('gm-status', t('games.go_counting'));
+                var my = ++token;
+                Go.estimateDead(board, { runs: 100 }, function (dead) {
+                    if (my !== token) return;
+                    busy = false;
+                    st.dead = dead;
+                    save();
+                    render();
+                });
+            }
+
+            function afterMove() {
+                rebuild();
+                if (board.passes >= 2) {
+                    startScoring();
+                    return;
+                }
+                save();
+                render();
+                if (isBotTurn()) botMove();
+            }
+
+            function botMove() {
+                busy = true;
+                renderStatus();
+                var my = ++token;
+                G.later(function () {
+                    if (my !== token) return;
+                    var lastWasPass = st.moves.length && st.moves[st.moves.length - 1] === Go.PASS;
+                    Go.think(board, { level: st.level, moveNo: st.moves.length, oppPassed: !!lastWasPass }, function (res) {
+                        if (my !== token || !st || st.phase !== 'play') return;
+                        busy = false;
+                        if (res.move === 'resign') {
+                            finish(st.human, 0, true);
+                            return;
+                        }
+                        if (res.move === Go.PASS) {
+                            st.moves.push(Go.PASS);
+                        } else {
+                            var rc = board.rc(res.move);
+                            st.moves.push(rc[0] * st.size + rc[1]);
+                        }
+                        afterMove();
+                    });
+                }, 100);
+            }
+
+            function tap(r, c) {
+                if (!st || busy || G.isModalOpen()) return;
+                var p = board.pt(r, c);
+                if (st.phase === 'scoring') {
+                    var v = board.b[p];
+                    if (v !== 1 && v !== 2) return;
+                    var g = board.group(p);
+                    var makeDead = !st.dead[p];
+                    for (var i = 0; i < g.stones.length; i++) {
+                        if (makeDead) st.dead[g.stones[i]] = true;
+                        else delete st.dead[g.stones[i]];
+                    }
+                    save();
+                    render();
+                    return;
+                }
+                if (st.phase !== 'play' || isBotTurn()) return;
+                if (!board.isLegal(p, board.toPlay)) return;
+                st.moves.push(r * st.size + c);
+                afterMove();
+            }
+
+            function pass() {
+                if (!st || busy) return;
+                if (st.phase === 'scoring') {
+                    var sc = board.score(st.dead);
+                    finish(sc.diff > 0 ? 1 : 2, sc.diff, false);
+                    return;
+                }
+                if (st.phase !== 'play' || isBotTurn()) return;
+                st.moves.push(Go.PASS);
+                afterMove();
+            }
+
+            function undo() {
+                if (!st || st.phase === 'over' || !st.moves.length) return;
+                token++;
+                busy = false;
+                if (st.phase === 'scoring') {
+                    st.phase = 'play';
+                    st.dead = {};
+                }
+                if (st.mode === 'bot') {
+                    st.moves.pop();
+                    rebuild();
+                    while (st.moves.length && board.toPlay !== st.human) {
+                        st.moves.pop();
+                        rebuild();
+                    }
+                } else {
+                    st.moves.pop();
+                }
+                rebuild();
+                save();
+                render();
+                if (isBotTurn()) botMove();
+            }
+
+            function resign() {
+                if (!st || st.phase !== 'play') return;
+                G.openModal({
+                    title: t('game.btn_resign'),
+                    body: t('games.confirm_resign'),
+                    buttons: [
+                        { label: t('game.btn_cancel') },
+                        {
+                            label: t('game.btn_resign'), primary: true, onClick: function () {
+                                var loser = st.mode === 'bot' ? st.human : board.toPlay;
+                                finish(3 - loser, 0, true);
+                            }
+                        }
+                    ]
+                });
+            }
+
+            function buildView(n) {
+                view = new G.GridView(G.byId('gm-board'), { rows: n, cols: n, kind: 'point', className: 'gm-go', background: background });
+                view.onTap = tap;
+                layout();
+            }
+
+            function layout() {
+                if (view) view.layout(G.fitCell(view.cols, view.rows));
+            }
+
+            function startGame(cfg) {
+                token++;
+                busy = false;
+                var needView = !view || view.rows !== cfg.size;
+                st = { mode: cfg.mode, level: cfg.level, human: cfg.side, size: cfg.size, moves: [], phase: 'play', dead: {}, result: null };
+                G.setPrefs(ID, cfg);
+                rebuild();
+                if (needView) buildView(cfg.size);
+                save();
+                render();
+                if (isBotTurn()) botMove();
+            }
+
+            function openSetup(cancelable) {
+                var p = G.getPrefs(ID, { mode: 'bot', level: 2, side: 1, size: 9 });
+                var lv = [];
+                for (var i = 0; i < LEVELS.length; i++) lv.push({ v: LEVELS[i], label: levelLabel(LEVELS[i]) });
+                G.openSetup({
+                    title: t('games.go_title'),
+                    cancelable: cancelable && !!st,
+                    values: p,
+                    groups: [
+                        { id: 'mode', label: t('games.setup_mode'), options: [{ v: 'bot', label: t('games.mode_bot') }, { v: 'pvp', label: t('games.mode_pvp') }], perRow: 2 },
+                        { id: 'level', label: t('games.setup_level'), options: lv, showIf: function (v) { return v.mode === 'bot'; } },
+                        { id: 'side', label: t('games.setup_side'), options: [{ v: 1, label: t('games.go_side_black') }, { v: 2, label: t('games.go_side_white') }], perRow: 2, showIf: function (v) { return v.mode === 'bot'; } },
+                        { id: 'size', label: t('games.setup_board_size'), options: [{ v: 9, label: '9 × 9' }, { v: 13, label: '13 × 13' }], perRow: 2 }
+                    ],
+                    extraBody: function () {
+                        return '<div class="gm-setup-note">' + t('games.go_setup_note', { komi: Go.KOMI }) + '</div>';
+                    },
+                    onStart: startGame
+                });
+            }
+
+            function showInfo() {
+                var lv = [];
+                for (var i = 0; i < LEVELS.length; i++) lv.push({ bucket: 'bot_' + LEVELS[i], label: levelLabel(LEVELS[i]) });
+                G.openModal({
+                    title: t('games.stats_title'),
+                    body: G.botStatsHtml(ID, lv) + '<div class="gm-rules">' + t('games.go_rules', { komi: Go.KOMI }) + '</div>'
+                });
+            }
+
+            function init() {
+                G.onResize(layout);
+                if (window.ChessI18n) ChessI18n.onChange(function () { if (st) renderStatus(); });
+                var saved = G.loadGame(ID);
+                if (saved && saved.moves && saved.phase && saved.phase !== 'over' && saved.size) {
+                    st = saved;
+                    if (!st.dead) st.dead = {};
+                    rebuild();
+                    buildView(st.size);
+                    render();
+                    if (st.phase === 'scoring' && !Object.keys(st.dead).length) startScoring();
+                    else if (isBotTurn()) botMove();
+                } else {
+                    st = null;
+                    board = Go.replay(9, []);
+                    buildView(9);
+                    G.setText('gm-status', t('games.status_choose'));
+                    openSetup(false);
+                }
+            }
+
+            return {
+                init: init,
+                pass: pass,
+                undo: undo,
+                resign: resign,
+                openSetup: openSetup,
+                showInfo: showInfo
+            };
+        })();
+
+        EinkGames.boot('go.html', App.init);
+    </script>
+</body>
+
+</html>

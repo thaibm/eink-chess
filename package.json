@@ -8,7 +8,8 @@
     "build": "node scripts/build.js",
     "puzzles:fetch": "node scripts/build-puzzles.js --fetch-lichess",
     "puzzles:build": "node scripts/build-puzzles.js",
-    "puzzles:clean": "node scripts/build-puzzles.js --clean-only"
+    "puzzles:clean": "node scripts/build-puzzles.js --clean-only",
+    "sudoku:bank": "node scripts/build-sudoku-bank.js"
   },
   "repository": {
     "type": "git",
